@@ -1,0 +1,39 @@
+name: linux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+
+      - name: Vet
+        run: go vet ./...
+
+      # Runs the full suite including the httptest-based OAuth/scope/MCP
+      # integration tests; TestLiveDesktopScreenshot self-skips on Linux
+      # (windows build tag + WINPOD_DESKTOP_E2E gate).
+      - name: Test
+        run: go test -count=1 -coverprofile=coverage.out ./...
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-linux
+          path: coverage.out
