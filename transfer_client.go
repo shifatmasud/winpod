@@ -110,7 +110,7 @@ func clientUpload(c *bridgeClient, local, remote string, overwrite, createParent
 	if json.Unmarshal(body, &m) != nil {
 		return errors.New("upload failed: the endpoint answered 200 without a JSON summary")
 	}
-	fmt.Printf("uploaded %v bytes -> %s (sha256 %v)\n", m["bytes"], m["destination_path"], m["sha256"])
+	fmt.Printf("uploaded %.0f bytes -> %s (sha256 %v)\n", m["bytes"], m["destination_path"], m["sha256"])
 	return nil
 }
 
