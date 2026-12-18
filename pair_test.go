@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -66,7 +67,9 @@ func TestPairingStateRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0600 {
+	// Windows has no Unix permission bits; Go reports 0666 there whatever
+	// the create mode was.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 		t.Fatalf("pairing file mode = %o, want 0600", info.Mode().Perm())
 	}
 	// Replacing one server's entry keeps the other.
