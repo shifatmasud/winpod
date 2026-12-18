@@ -28,8 +28,12 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Compute Tailscale feature tags
+        shell: bash
+        run: echo "WINPOD_TAGS=$(bash build-tags.sh)" >> "$GITHUB_ENV"
+
       - name: Build
-        run: go build -trimpath -ldflags="-s -w" -o winpod.exe .
+        run: go build -trimpath -ldflags="-s -w" -tags "$env:WINPOD_TAGS" -o winpod.exe .
 
       - name: Smoke test (initialize + tools/list over stdio)
         shell: pwsh
