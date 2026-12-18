@@ -35,6 +35,19 @@ jobs:
       - name: Build
         run: go build -trimpath -ldflags="-s -w" -tags "$env:WINPOD_TAGS" -o winpod.exe .
 
+      # UPX packs the exe ~3.5x smaller; it runs before the smoke test so CI
+      # exercises the artifact that actually ships. win64/arm64 is unsupported
+      # by UPX, so arm64 ships unpacked.
+      - name: Pack with UPX
+        if: matrix.goarch == 'amd64'
+        shell: pwsh
+        run: |
+          $ver = "4.2.2"
+          Invoke-WebRequest "https://github.com/upx/upx/releases/download/v$ver/upx-$ver-win64.zip" -OutFile "$env:TEMP\upx.zip"
+          Expand-Archive "$env:TEMP\upx.zip" -DestinationPath "$env:TEMP\upx"
+          $upx = Get-ChildItem "$env:TEMP\upx" -Recurse -Filter upx.exe | Select-Object -First 1 -ExpandProperty FullName
+          & $upx --best --lzma -f winpod.exe
+
       - name: Smoke test (initialize + tools/list over stdio)
         shell: pwsh
         run: |
