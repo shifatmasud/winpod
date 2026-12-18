@@ -171,8 +171,8 @@ func isLoopback(host string) bool {
 
 // pairPost and pairPostForm are the two body shapes the OAuth endpoints
 // take: JSON for registration, a form for device and token requests.
-func pairPost(client *http.Client, ctx context.Context, url, contentType string, body io.Reader) (int, map[string]any, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, body)
+func pairPost(client *http.Client, ctx context.Context, endpoint, contentType string, body io.Reader) (int, map[string]any, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -196,8 +196,8 @@ func pairPost(client *http.Client, ctx context.Context, url, contentType string,
 	return resp.StatusCode, m, nil
 }
 
-func pairPostForm(client *http.Client, ctx context.Context, url string, form url.Values) (int, map[string]any, error) {
-	return pairPost(client, ctx, url, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
+func pairPostForm(client *http.Client, ctx context.Context, endpoint string, form url.Values) (int, map[string]any, error) {
+	return pairPost(client, ctx, endpoint, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
 }
 
 // oauthProblem renders an OAuth error body for a CLI message.
@@ -369,7 +369,13 @@ func runPairFlow(c *pairConfig) error {
 	}
 	consecErr := 0
 	for c.now().Before(deadline) {
-		c.sleep(interval)
+		// Never sleep past the request's expiry: an approval made just
+		// before the deadline must still get one deciding poll.
+		if rem := deadline.Sub(c.now()); rem < interval {
+			c.sleep(rem)
+		} else {
+			c.sleep(interval)
+		}
 		status, m, err := pairPostForm(c.http, ctx, c.base+"/oauth/token", form)
 		if err != nil {
 			// A transient network error is not a reason to give up a

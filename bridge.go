@@ -107,6 +107,10 @@ func runBridge(args []string) error {
 		raw = os.Getenv("WINPOD_ENDPOINT")
 	}
 	pairPath := pairingPath()
+	st, err := loadPairingState(pairPath)
+	if err != nil {
+		return err
+	}
 	var base string
 	var paired *pairedServer
 	if raw != "" {
@@ -115,14 +119,8 @@ func runBridge(args []string) error {
 			return err
 		}
 		base = b
-		if st, err := loadPairingState(pairPath); err == nil {
-			paired = st.Servers[base]
-		}
+		paired = st.Servers[base]
 	} else {
-		st, err := loadPairingState(pairPath)
-		if err != nil {
-			return err
-		}
 		switch len(st.Servers) {
 		case 0:
 			return errors.New(`no endpoint given and the pairing file is empty - run "winpod pair <endpoint>" first`)
@@ -161,7 +159,7 @@ func runBridge(args []string) error {
 		pairPath: pairPath,
 		now:      time.Now,
 	}
-	if paired != nil && time.Until(time.UnixMilli(paired.ExpiresAt)) < refreshAhead {
+	if paired != nil && paired.RefreshToken != "" && time.Until(time.UnixMilli(paired.ExpiresAt)) < refreshAhead {
 		if err := c.refresh(context.Background()); err != nil {
 			// The token may still be accepted (clock skew), so a failed
 			// proactive refresh is a warning rather than a refusal.
@@ -174,7 +172,8 @@ func runBridge(args []string) error {
 
 // serveBridge reads one JSON-RPC message or batch per line and writes one
 // response frame per line, forwarding each frame upstream. Notifications
-// (upstream 202) get no reply.
+// (upstream 202) get no reply. The GET event stream is deliberately not
+// opened: WinPod's /mcp never pushes anything but keep-alive pings on it.
 func serveBridge(ctx context.Context, in io.Reader, out io.Writer, c *bridgeClient) error {
 	reader := bufio.NewReaderSize(in, 64<<10)
 	writer := bufio.NewWriter(out)
@@ -212,7 +211,7 @@ func serveBridge(ctx context.Context, in io.Reader, out io.Writer, c *bridgeClie
 // when a refresh token is available, then retries once.
 func (c *bridgeClient) call(ctx context.Context, msg []byte) ([]byte, error) {
 	status, body, err := c.post(ctx, c.mcpURL, "application/json", bytes.NewReader(msg))
-	if status == http.StatusUnauthorized {
+	if status == http.StatusUnauthorized && c.paired != nil && c.paired.RefreshToken != "" {
 		if rerr := c.refresh(ctx); rerr == nil {
 			status, body, err = c.post(ctx, c.mcpURL, "application/json", bytes.NewReader(msg))
 		} else {
@@ -243,8 +242,8 @@ func (c *bridgeClient) call(ctx context.Context, msg []byte) ([]byte, error) {
 }
 
 // post sends one frame and returns the status and bounded body.
-func (c *bridgeClient) post(ctx context.Context, url, contentType string, body io.Reader) (int, []byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, body)
+func (c *bridgeClient) post(ctx context.Context, endpoint, contentType string, body io.Reader) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
 	if err != nil {
 		return 0, nil, err
 	}
