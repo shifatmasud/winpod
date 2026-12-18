@@ -284,6 +284,14 @@ func stateDirFor() string {
 
 func main() {
 	log.SetFlags(log.Ltime)
+	// Client-side subcommands (issue #1) are checked first: they take
+	// arguments of their own, so they must win over the flag scans below.
+	if cmd, rest := clientCommand(os.Args[1:]); cmd != "" {
+		if err := runClientCommand(cmd, rest); err != nil {
+			log.Fatalf("%s: %v", cmd, err)
+		}
+		return
+	}
 	if wantsStdio(os.Args[1:], os.Getenv) {
 		if err := runStdio(); err != nil {
 			log.Fatalf("stdio: %v", err)

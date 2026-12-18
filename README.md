@@ -372,6 +372,49 @@ pairing or revocation state. The repo `Dockerfile` builds a Linux stdio
 binary for registry introspection (Glama); desktop tools report
 `unsupported` off Windows.
 
+## Remote stdio bridge (`winpod bridge`)
+
+`--stdio` drives the PC the binary runs on. To reach the *remote* WinPod
+agent from a client that can only launch a local stdio process - Claude
+Desktop MCPB, Smithery, anything without a Streamable-HTTP transport -
+`winpod bridge` proxies stdio to the remote `/mcp` endpoint instead. It is
+a pure tools proxy: every JSON-RPC line is forwarded over HTTPS with the
+paired token; bytes never leave the MCP channel.
+
+Pair once, from the machine the client runs on:
+
+```sh
+winpod pair https://winpod.<your-tailnet>.ts.net
+```
+
+This runs the same OAuth device flow as a browser client: it prints a
+verification link, you approve with the 6-digit code from the WinPod
+console, and the tokens land in `pairings.json` in the per-user config
+directory (`WINPOD_PAIRING_FILE` overrides the location). `--scope` narrows
+the grant; the stored refresh token lets `winpod bridge` renew the access
+token so you do not re-pair every 30 days.
+
+Then point the client at the bridge:
+
+```json
+{
+  "mcpServers": {
+    "winpod": {
+      "command": "winpod",
+      "args": ["bridge", "https://winpod.<your-tailnet>.ts.net"]
+    }
+  }
+}
+```
+
+The endpoint may also come from `--url` or `WINPOD_ENDPOINT`; with exactly
+one stored pairing it can be omitted entirely. Clients that manage their
+own token can skip pairing and pass `--token` or `WINPOD_TOKEN` - note
+those carry no refresh token, so an expired one stays dead. The bridge is
+platform-independent (it runs wherever the client does, not just on
+Windows) and, like stdio mode, it trusts whoever launches it with the
+token's scopes.
+
 ## Security model
 
 - The MCP endpoint is reachable over Tailscale Funnel, but every request
