@@ -156,7 +156,9 @@ func normalizeEndpoint(raw string) (string, error) {
 	default:
 		return "", fmt.Errorf("unexpected endpoint path %q - give the base URL or the /mcp URL", u.Path)
 	}
-	return u.Scheme + "://" + u.Host, nil
+	// Host is lowercased so differently-cased spellings of the same
+	// endpoint do not fork the pairing file into separate entries.
+	return u.Scheme + "://" + strings.ToLower(u.Host), nil
 }
 
 func isLoopback(host string) bool {
@@ -251,6 +253,12 @@ func runPair(args []string, out io.Writer) error {
 		}
 		return err
 	}
+	if fs.NArg() > 1 {
+		return fmt.Errorf("unexpected extra arguments: %s", strings.Join(fs.Args()[1:], " "))
+	}
+	if fs.NArg() == 1 && *urlFlag != "" {
+		return errors.New("endpoint given both as --url and as an argument")
+	}
 	raw := *urlFlag
 	if raw == "" && fs.NArg() > 0 {
 		raw = fs.Arg(0)
@@ -277,39 +285,60 @@ func runPair(args []string, out io.Writer) error {
 	})
 }
 
+// registerBridgeClient posts a dynamic registration for a public
+// (secretless) device-flow client and returns the new client_id.
+func registerBridgeClient(c *pairConfig, ctx context.Context) (string, error) {
+	regBody, _ := json.Marshal(map[string]any{
+		"client_name":                c.name,
+		"grant_types":                []string{"refresh_token", deviceGrantType},
+		"token_endpoint_auth_method": "none",
+	})
+	status, m, err := pairPost(c.http, ctx, c.base+"/oauth/register", "application/json", bytes.NewReader(regBody))
+	if err != nil {
+		return "", fmt.Errorf("register: %w", err)
+	}
+	if status != http.StatusCreated {
+		return "", fmt.Errorf("register: %s", oauthProblem(status, m))
+	}
+	clientID, _ := m["client_id"].(string)
+	if clientID == "" {
+		return "", errors.New("register: the answer carried no client_id")
+	}
+	return clientID, nil
+}
+
 // runPairFlow registers (reusing a stored client id when there is one),
 // starts the device flow, prints the approval instructions and polls the
 // token endpoint until the owner approves, declines or the request expires.
 func runPairFlow(c *pairConfig) error {
 	ctx := context.Background()
-	clientID := ""
+	clientID, reused := "", false
 	if st, err := loadPairingState(c.statePath); err == nil {
-		if prev := st.Servers[c.base]; prev != nil {
-			clientID = prev.ClientID
+		if prev := st.Servers[c.base]; prev != nil && prev.ClientID != "" {
+			clientID, reused = prev.ClientID, true
 		}
 	}
 	if clientID == "" {
-		regBody, _ := json.Marshal(map[string]any{
-			"client_name":                c.name,
-			"grant_types":                []string{"refresh_token", deviceGrantType},
-			"token_endpoint_auth_method": "none",
-		})
-		status, m, err := pairPost(c.http, ctx, c.base+"/oauth/register", "application/json", bytes.NewReader(regBody))
-		if err != nil {
-			return fmt.Errorf("register: %w", err)
-		}
-		if status != http.StatusCreated {
-			return fmt.Errorf("register: %s", oauthProblem(status, m))
-		}
-		clientID, _ = m["client_id"].(string)
-		if clientID == "" {
-			return errors.New("register: the answer carried no client_id")
+		var err error
+		if clientID, err = registerBridgeClient(c, ctx); err != nil {
+			return err
 		}
 	}
 	status, d, err := pairPostForm(c.http, ctx, c.base+"/oauth/device", url.Values{
 		"client_id": {clientID},
 		"scope":     {c.scope},
 	})
+	// A stored client id the server no longer knows (pruned registration,
+	// reset state) is dead weight: drop it and register once more instead
+	// of failing every pair attempt with invalid_client.
+	if status == http.StatusUnauthorized && reused {
+		if clientID, err = registerBridgeClient(c, ctx); err == nil {
+			status, d, err = pairPostForm(c.http, ctx, c.base+"/oauth/device", url.Values{
+				"client_id": {clientID},
+				"scope":     {c.scope},
+			})
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("device request: %w", err)
 	}
@@ -338,15 +367,23 @@ func runPairFlow(c *pairConfig) error {
 		"device_code": {code},
 		"client_id":   {clientID},
 	}
+	consecErr := 0
 	for c.now().Before(deadline) {
 		c.sleep(interval)
 		status, m, err := pairPostForm(c.http, ctx, c.base+"/oauth/token", form)
 		if err != nil {
 			// A transient network error is not a reason to give up a
-			// request the owner may already be approving.
+			// request the owner may already be approving, but a
+			// persistently unreachable endpoint is not worth ten
+			// minutes of retry spam either.
+			consecErr++
+			if consecErr >= 10 {
+				return fmt.Errorf("the endpoint keeps refusing connections: %w", err)
+			}
 			fmt.Fprintf(c.out, "poll failed (%v); retrying...\n", err)
 			continue
 		}
+		consecErr = 0
 		if status == http.StatusOK {
 			access, _ := m["access_token"].(string)
 			if access == "" {

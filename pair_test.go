@@ -219,6 +219,54 @@ func TestPairFlowDeclined(t *testing.T) {
 	}
 }
 
+// A stored client id the server has forgotten (pruned registration, reset
+// state) is dead: pair must register a fresh one instead of failing every
+// run with invalid_client.
+func TestPairFlowReregistersOnUnknownClient(t *testing.T) {
+	a, clock, srv := newTestApp(t)
+	statePath := filepath.Join(t.TempDir(), "pairings.json")
+	if err := upsertPairedServer(statePath, srv.URL, &pairedServer{ClientID: "client_deadbeef"}); err != nil {
+		t.Fatal(err)
+	}
+	out := &lockedBuffer{}
+	done := make(chan error, 1)
+	go func() {
+		done <- runPairFlow(&pairConfig{
+			base:      srv.URL,
+			scope:     scopeRead,
+			name:      "Test bridge",
+			statePath: statePath,
+			http:      srv.Client(),
+			sleep:     func(time.Duration) { time.Sleep(time.Millisecond) },
+			out:       out,
+			now:       time.Now,
+		})
+	}()
+	userCode := waitForText(t, out, userCodeRe)
+	verifyDevice(t, srv, url.Values{
+		"user_code":    {userCode},
+		"pairing_code": {testCode},
+	}, true, 200)
+	advanceClockUntil(t, clock, func() bool { return pairedRe.MatchString(out.String()) })
+	if err := <-done; err != nil {
+		t.Fatalf("runPairFlow: %v", err)
+	}
+	st, err := loadPairingState(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := st.Servers[srv.URL]
+	if entry == nil || entry.ClientID == "client_deadbeef" || entry.AccessToken == "" {
+		t.Fatalf("dead client id was not replaced: %+v", entry)
+	}
+	a.mu.Lock()
+	_, known := a.state.Clients[entry.ClientID]
+	a.mu.Unlock()
+	if !known {
+		t.Fatalf("new client_id %q is not registered server-side", entry.ClientID)
+	}
+}
+
 // A stored client id is reused on a second pair, so the server does not
 // collect one abandoned registration per pairing attempt.
 func TestPairFlowReusesRegistration(t *testing.T) {

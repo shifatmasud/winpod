@@ -93,6 +93,12 @@ func runBridge(args []string) error {
 		}
 		return err
 	}
+	if fs.NArg() > 1 {
+		return fmt.Errorf("unexpected extra arguments: %s", strings.Join(fs.Args()[1:], " "))
+	}
+	if fs.NArg() == 1 && *urlFlag != "" {
+		return errors.New("endpoint given both as --url and as an argument")
+	}
 	raw := *urlFlag
 	if raw == "" && fs.NArg() > 0 {
 		raw = fs.Arg(0)
@@ -206,8 +212,12 @@ func serveBridge(ctx context.Context, in io.Reader, out io.Writer, c *bridgeClie
 // when a refresh token is available, then retries once.
 func (c *bridgeClient) call(ctx context.Context, msg []byte) ([]byte, error) {
 	status, body, err := c.post(ctx, c.mcpURL, "application/json", bytes.NewReader(msg))
-	if status == http.StatusUnauthorized && c.refresh(ctx) == nil {
-		status, body, err = c.post(ctx, c.mcpURL, "application/json", bytes.NewReader(msg))
+	if status == http.StatusUnauthorized {
+		if rerr := c.refresh(ctx); rerr == nil {
+			status, body, err = c.post(ctx, c.mcpURL, "application/json", bytes.NewReader(msg))
+		} else {
+			log.Printf("[bridge] token rejected; refresh failed: %v", rerr)
+		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("upstream request failed: %w", err)
