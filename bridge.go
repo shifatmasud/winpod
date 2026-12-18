@@ -51,7 +51,7 @@ func clientCommand(args []string) (cmd string, rest []string) {
 		return "", nil
 	}
 	switch name := strings.TrimLeft(args[0], "-"); name {
-	case "pair", "bridge":
+	case "pair", "bridge", "upload", "download":
 		return name, args[1:]
 	}
 	return "", nil
@@ -63,6 +63,10 @@ func runClientCommand(cmd string, args []string) error {
 		return runPair(args, os.Stdout)
 	case "bridge":
 		return runBridge(args)
+	case "upload":
+		return runTransfer(args, true)
+	case "download":
+		return runTransfer(args, false)
 	}
 	return fmt.Errorf("unknown client command %q", cmd)
 }
@@ -106,24 +110,38 @@ func runBridge(args []string) error {
 	if raw == "" {
 		raw = os.Getenv("WINPOD_ENDPOINT")
 	}
+	c, err := newClientFromArgs(raw, *tokenFlag)
+	if err != nil {
+		return err
+	}
+	log.Printf("[bridge] proxying stdio to %s", c.mcpURL)
+	return serveBridge(context.Background(), os.Stdin, os.Stdout, c)
+}
+
+// newClientFromArgs resolves the endpoint and credentials the client-side
+// commands share: an explicit endpoint (arg/--url/WINPOD_ENDPOINT) or the
+// sole stored pairing, and a token from --token/WINPOD_TOKEN or that
+// pairing entry. A stored pairing also brings its refresh token; a stale
+// access token is proactively refreshed (best effort).
+func newClientFromArgs(raw, tokenFlag string) (*bridgeClient, error) {
 	pairPath := pairingPath()
 	st, err := loadPairingState(pairPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var base string
 	var paired *pairedServer
 	if raw != "" {
 		b, err := normalizeEndpoint(raw)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		base = b
 		paired = st.Servers[base]
 	} else {
 		switch len(st.Servers) {
 		case 0:
-			return errors.New(`no endpoint given and the pairing file is empty - run "winpod pair <endpoint>" first`)
+			return nil, errors.New(`no endpoint given and the pairing file is empty - run "winpod pair <endpoint>" first`)
 		case 1:
 			for b, p := range st.Servers {
 				base, paired = b, p
@@ -134,10 +152,10 @@ func runBridge(args []string) error {
 				bases = append(bases, b)
 			}
 			sort.Strings(bases)
-			return fmt.Errorf("several endpoints are paired - give one explicitly: %s", strings.Join(bases, ", "))
+			return nil, fmt.Errorf("several endpoints are paired - give one explicitly: %s", strings.Join(bases, ", "))
 		}
 	}
-	token := *tokenFlag
+	token := tokenFlag
 	if token == "" {
 		token = os.Getenv("WINPOD_TOKEN")
 	}
@@ -148,7 +166,7 @@ func runBridge(args []string) error {
 	} else if paired != nil {
 		token = paired.AccessToken
 	} else {
-		return fmt.Errorf("no token for %s - run \"winpod pair %s\" or pass --token / WINPOD_TOKEN", base, base)
+		return nil, fmt.Errorf("no token for %s - run \"winpod pair %s\" or pass --token / WINPOD_TOKEN", base, base)
 	}
 	c := &bridgeClient{
 		base:     base,
@@ -166,8 +184,7 @@ func runBridge(args []string) error {
 			log.Printf("[bridge] stored access token is stale and refreshing failed: %v", err)
 		}
 	}
-	log.Printf("[bridge] proxying stdio to %s", c.mcpURL)
-	return serveBridge(context.Background(), os.Stdin, os.Stdout, c)
+	return c, nil
 }
 
 // serveBridge reads one JSON-RPC message or batch per line and writes one
@@ -210,14 +227,7 @@ func serveBridge(ctx context.Context, in io.Reader, out io.Writer, c *bridgeClie
 // upstream had nothing to say (notifications). On a 401 it refreshes once
 // when a refresh token is available, then retries once.
 func (c *bridgeClient) call(ctx context.Context, msg []byte) ([]byte, error) {
-	status, body, err := c.post(ctx, c.mcpURL, "application/json", bytes.NewReader(msg))
-	if status == http.StatusUnauthorized && c.paired != nil && c.paired.RefreshToken != "" {
-		if rerr := c.refresh(ctx); rerr == nil {
-			status, body, err = c.post(ctx, c.mcpURL, "application/json", bytes.NewReader(msg))
-		} else {
-			log.Printf("[bridge] token rejected; refresh failed: %v", rerr)
-		}
-	}
+	status, body, err := c.post(ctx, c.mcpURL, "application/json", msg)
 	if err != nil {
 		return nil, fmt.Errorf("upstream request failed: %w", err)
 	}
@@ -241,18 +251,43 @@ func (c *bridgeClient) call(ctx context.Context, msg []byte) ([]byte, error) {
 	}
 }
 
-// post sends one frame and returns the status and bounded body.
-func (c *bridgeClient) post(ctx context.Context, endpoint, contentType string, body io.Reader) (int, []byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
-	if err != nil {
-		return 0, nil, err
+// do sends one request built fresh for each attempt - the 401-refresh-
+// retry rebuilds the request because a body reader cannot be rewound.
+// The caller owns the response body.
+func (c *bridgeClient) do(ctx context.Context, build func() (*http.Request, error)) (*http.Response, error) {
+	send := func() (*http.Response, error) {
+		req, err := build()
+		if err != nil {
+			return nil, err
+		}
+		if c.token != "" {
+			req.Header.Set("Authorization", "Bearer "+c.token)
+		}
+		return c.http.Do(req)
 	}
-	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := send()
+	if err == nil && resp.StatusCode == http.StatusUnauthorized && c.paired != nil && c.paired.RefreshToken != "" {
+		resp.Body.Close()
+		if rerr := c.refresh(ctx); rerr == nil {
+			resp, err = send()
+		} else {
+			log.Printf("[bridge] token rejected; refresh failed: %v", rerr)
+		}
 	}
-	resp, err := c.http.Do(req)
+	return resp, err
+}
+
+// post sends one JSON-RPC frame and returns the status and bounded body.
+func (c *bridgeClient) post(ctx context.Context, endpoint, contentType string, msg []byte) (int, []byte, error) {
+	resp, err := c.do(ctx, func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(msg))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", contentType)
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		return req, nil
+	})
 	if err != nil {
 		return 0, nil, err
 	}

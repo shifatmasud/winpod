@@ -415,6 +415,38 @@ platform-independent (it runs wherever the client does, not just on
 Windows) and, like stdio mode, it trusts whoever launches it with the
 token's scopes.
 
+## Streaming file transfer (`/files`, `winpod upload`/`download`)
+
+The base64 file tools cap transfers at 64 MiB and pay a third again in
+encoding. For anything bigger there is a dedicated byte-streaming
+endpoint:
+
+```
+PUT /files?path=<absolute-path>&overwrite=1&create_parents=0
+GET /files?path=<absolute-path>
+```
+
+PUT streams the request body to the destination atomically (a truncated
+transfer never leaves a partial file) and answers with the byte count and
+SHA-256; uploads cap at 8 GiB. GET streams the file back and honors
+`Range`, so interrupted downloads can resume. Authentication is the usual
+bearer token with the `pc:files` scope, or a one-shot `?ticket=` URL from
+the `pc_file_transfer_url` tool (bound to method + path, single use,
+10-minute lifetime) for MCP-only clients that cannot hold the token.
+
+Two subcommands wrap it for shell use, sharing the bridge's endpoint and
+token resolution:
+
+```sh
+winpod upload local.zip 'C:\Users\admin\Desktop\local.zip'
+winpod download 'C:\Users\admin\Desktop\local.zip' local.zip --overwrite
+```
+
+Transfers land in the same `pc_status` action ledger as the MCP file
+tools, and directories keep using the zip-archive flow of
+`pc_file_upload`/`pc_file_download` (`source_path` also avoids base64 when
+client and PC share a filesystem).
+
 ## Security model
 
 - The MCP endpoint is reachable over Tailscale Funnel, but every request

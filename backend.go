@@ -393,6 +393,7 @@ func isMutatingAction(action string) bool {
 	switch action {
 	case "click", "type", "key", "scroll", "open_app", "open_url", "clipboard_set",
 		"file_copy", "file_move", "file_rename", "file_delete", "file_upload", "file_download",
+		"file_transfer_url",
 		windowFocus, windowMaximize, windowMinimize, windowMove, windowResize, windowClose, windowTerminate:
 		return true
 	}
@@ -447,6 +448,11 @@ func (a *App) dispatchBackend(ctx context.Context, action string, args map[strin
 	case "file_download":
 		res, err := backendFileDownload(ctx, args, a.stateRoot())
 		return res, "", err
+	case "file_transfer_url":
+		res, err := a.backendFileTransferURL(ctx, args)
+		dir, _ := args["direction"].(string)
+		p, _ := args["path"].(string)
+		return res, "file_transfer_url " + dir + " " + p, err
 	case "clipboard_get":
 		res, err := backendClipboardGet(ctx, args, liveClipboardOps{})
 		return res, "", err

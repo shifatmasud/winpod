@@ -126,6 +126,12 @@ type App struct {
 	// bodyTimeout is how long a request body may take to arrive.
 	bodyTimeout time.Duration
 
+	// tickets holds one-shot /files transfer capabilities minted by
+	// pc_file_transfer_url. In memory only: a restart simply invalidates
+	// outstanding URLs, which a client re-mints.
+	ticketsMu sync.Mutex
+	tickets   map[string]*transferTicket
+
 	// protectConsole is on for the networked server, whose console can show
 	// the pairing code and reads privileged commands on stdin. Stdio mode has
 	// neither, so the console-protection rules would only block legitimate
@@ -156,6 +162,7 @@ func newApp(stateDir string) *App {
 		statePath:            filepath.Join(stateDir, "mcp-state.json"),
 		devices:              make(map[string]*deviceGrant),
 		authCodes:            make(map[string]AuthCodeRecord),
+		tickets:              make(map[string]*transferTicket),
 		now:                  time.Now,
 		bodyTimeout:          publicBodyTimeout,
 		protectConsole:       true,
@@ -184,7 +191,7 @@ var nullRequest *http.Request = nil
 func setCORS(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -261,6 +268,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if a.handleMCP(w, r) {
 			return
 		}
+	case "/files":
+		a.handleFiles(w, r)
+		return
 	}
 
 	writeJSON(w, http.StatusNotFound, map[string]any{"error": "not_found", "path": r.URL.Path})

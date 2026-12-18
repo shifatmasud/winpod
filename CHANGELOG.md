@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Added the `/files` streaming endpoint plus `winpod upload` and
+  `winpod download` for moving single files without the 64 MiB base64
+  round-trip: PUT streams the request body atomically to the destination
+  (8 GiB cap, SHA-256 in the response), GET streams the file back with
+  Range support. Either the `pc:files` bearer token or a one-shot,
+  method+path-bound `?ticket=` URL minted by the new
+  `pc_file_transfer_url` tool authorizes the transfer.
+
 - Added `winpod pair` and `winpod bridge` (issue #1): pair runs the OAuth
   device flow from the client machine and stores the tokens in a per-user
   pairing file; bridge is a stdio-to-Streamable-HTTP proxy so clients that
