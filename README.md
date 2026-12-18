@@ -372,6 +372,81 @@ pairing or revocation state. The repo `Dockerfile` builds a Linux stdio
 binary for registry introspection (Glama); desktop tools report
 `unsupported` off Windows.
 
+## Remote stdio bridge (`winpod bridge`)
+
+`--stdio` drives the PC the binary runs on. To reach the *remote* WinPod
+agent from a client that can only launch a local stdio process - Claude
+Desktop MCPB, Smithery, anything without a Streamable-HTTP transport -
+`winpod bridge` proxies stdio to the remote `/mcp` endpoint instead. It is
+a pure tools proxy: every JSON-RPC line is forwarded over HTTPS with the
+paired token; bytes never leave the MCP channel.
+
+Pair once, from the machine the client runs on:
+
+```sh
+winpod pair https://winpod.<your-tailnet>.ts.net
+```
+
+This runs the same OAuth device flow as a browser client: it prints a
+verification link, you approve with the 6-digit code from the WinPod
+console, and the tokens land in `pairings.json` in the per-user config
+directory (`WINPOD_PAIRING_FILE` overrides the location). `--scope` narrows
+the grant; the stored refresh token lets `winpod bridge` renew the access
+token so you do not re-pair every 30 days.
+
+Then point the client at the bridge:
+
+```json
+{
+  "mcpServers": {
+    "winpod": {
+      "command": "winpod",
+      "args": ["bridge", "https://winpod.<your-tailnet>.ts.net"]
+    }
+  }
+}
+```
+
+The endpoint may also come from `--url` or `WINPOD_ENDPOINT`; with exactly
+one stored pairing it can be omitted entirely. Clients that manage their
+own token can skip pairing and pass `--token` or `WINPOD_TOKEN` - note
+those carry no refresh token, so an expired one stays dead. The bridge is
+platform-independent (it runs wherever the client does, not just on
+Windows) and, like stdio mode, it trusts whoever launches it with the
+token's scopes.
+
+## Streaming file transfer (`/files`, `winpod upload`/`download`)
+
+The base64 file tools cap transfers at 64 MiB and pay a third again in
+encoding. For anything bigger there is a dedicated byte-streaming
+endpoint:
+
+```
+PUT /files?path=<absolute-path>&overwrite=1&create_parents=0
+GET /files?path=<absolute-path>
+```
+
+PUT streams the request body to the destination atomically (a truncated
+transfer never leaves a partial file) and answers with the byte count and
+SHA-256; uploads cap at 8 GiB. GET streams the file back and honors
+`Range`, so interrupted downloads can resume. Authentication is the usual
+bearer token with the `pc:files` scope, or a one-shot `?ticket=` URL from
+the `pc_file_transfer_url` tool (bound to method + path, single use,
+10-minute lifetime) for MCP-only clients that cannot hold the token.
+
+Two subcommands wrap it for shell use, sharing the bridge's endpoint and
+token resolution:
+
+```sh
+winpod upload local.zip 'C:\Users\admin\Desktop\local.zip'
+winpod download 'C:\Users\admin\Desktop\local.zip' local.zip --overwrite
+```
+
+Transfers land in the same `pc_status` action ledger as the MCP file
+tools, and directories keep using the zip-archive flow of
+`pc_file_upload`/`pc_file_download` (`source_path` also avoids base64 when
+client and PC share a filesystem).
+
 ## Security model
 
 - The MCP endpoint is reachable over Tailscale Funnel, but every request

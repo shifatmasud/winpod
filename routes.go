@@ -277,7 +277,7 @@ func (a *App) serveMCPPost(w http.ResponseWriter, r *http.Request, caller rpcCal
 		writeJSON(w, bodyErrorStatus(err), map[string]any{"jsonrpc": "2.0", "id": nil, "error": map[string]any{"code": code, "message": err.Error()}})
 		return
 	}
-	ctx := withCaller(r.Context(), caller)
+	ctx := withRequestBase(withCaller(r.Context(), caller), a.baseURL(r))
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) > 0 && trimmed[0] == '[' {
 		responses, asArray := handleRPCBatch(ctx, trimmed, a.handleRPC)

@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Added the `/files` streaming endpoint plus `winpod upload` and
+  `winpod download` for moving single files without the 64 MiB base64
+  round-trip: PUT streams the request body atomically to the destination
+  (8 GiB cap, SHA-256 in the response), GET streams the file back with
+  Range support. Either the `pc:files` bearer token or a one-shot,
+  method+path-bound `?ticket=` URL minted by the new
+  `pc_file_transfer_url` tool authorizes the transfer.
+
+- Added `winpod pair` and `winpod bridge` (issue #1): pair runs the OAuth
+  device flow from the client machine and stores the tokens in a per-user
+  pairing file; bridge is a stdio-to-Streamable-HTTP proxy so clients that
+  only launch local stdio servers (Claude Desktop MCPB, Smithery,
+  registries) can reach the remote agent. The bridge refreshes expired
+  access tokens through the stored refresh token, relays the server's
+  JSON-RPC errors verbatim, and reports transport failures as JSON-RPC
+  errors instead of hanging. A `--token`/`WINPOD_TOKEN` override serves
+  clients that manage their own credentials.
+
 - Fixed a scope-widening hole in the browser authorization flow: a request
   naming only unknown scopes was silently normalized to full access, so a
   client that believed it had narrowed its grant held the widest one. Such
