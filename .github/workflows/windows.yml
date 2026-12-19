@@ -29,8 +29,12 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Compute Tailscale feature tags
+        shell: bash
+        run: echo "WINPOD_TAGS=$(bash build-tags.sh)" >> "$GITHUB_ENV"
+
       - name: Build
-        run: go build -trimpath -ldflags="-s -w" -o winpod.exe .
+        run: go build -trimpath -ldflags="-s -w" -tags "$env:WINPOD_TAGS" -o winpod.exe .
 
       - name: Check architecture
         shell: pwsh
@@ -39,10 +43,10 @@ jobs:
           if ($arch -ne '${{ matrix.goarch }}') { throw "GOARCH is $arch, expected ${{ matrix.goarch }}" }
 
       - name: Test
-        run: go test -count=1 ./...
+        run: go test -count=1 -tags "$env:WINPOD_TAGS" ./...
 
       - name: Vet
-        run: go vet ./...
+        run: go vet -tags "$env:WINPOD_TAGS" ./...
 
       - name: Smoke test (initialize + tools/list over stdio)
         shell: pwsh
@@ -59,14 +63,14 @@ jobs:
         shell: pwsh
         run: |
           $env:WINPOD_DESKTOP_E2E = "1"
-          go test -count=1 -run TestLiveDesktop -v .
+          go test -count=1 -tags "$env:WINPOD_TAGS" -run TestLiveDesktop -v .
           if ($LASTEXITCODE -ne 0) { throw "desktop capture e2e failed" }
 
       - name: Autostart E2E test (install, supervision, uninstall)
         shell: pwsh
         run: |
           $env:WINPOD_AUTOSTART_E2E = "1"
-          go test -count=1 -run TestAutostartEndToEnd -v -timeout 8m .
+          go test -count=1 -tags "$env:WINPOD_TAGS" -run TestAutostartEndToEnd -v -timeout 8m .
           if ($LASTEXITCODE -ne 0) { throw "autostart e2e failed" }
 
       - name: Upload screenshot evidence

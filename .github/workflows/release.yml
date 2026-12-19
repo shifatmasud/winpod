@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      upx:
+        description: "Pack amd64 exe with UPX (AV false-positive risk)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,8 +33,30 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Compute Tailscale feature tags
+        shell: bash
+        run: echo "WINPOD_TAGS=$(bash build-tags.sh)" >> "$GITHUB_ENV"
+
       - name: Build
-        run: go build -trimpath -ldflags="-s -w" -o winpod.exe .
+        run: go build -trimpath -ldflags="-s -w" -tags "$env:WINPOD_TAGS" -o winpod.exe .
+
+      # UPX packs the exe ~3.5x smaller but triggers AV false positives
+      # (VirusTotal: 6/69 vendors incl. Microsoft and CrowdStrike flag the
+      # packed exe; the unpacked exe is 0/69). Opt-in via workflow_dispatch
+      # only - tag pushes always ship the unpacked exe. win64/arm64 is
+      # unsupported by UPX, so arm64 ships unpacked regardless.
+      - name: Pack with UPX
+        if: matrix.goarch == 'amd64' && inputs.upx == true
+        shell: pwsh
+        run: |
+          $ver = "4.2.2"
+          $sha256 = "7c69b92ff2b7fb8122609312eb0a6695c9e4b88a6c784a86c92e3b7ef583281f"
+          Invoke-WebRequest "https://github.com/upx/upx/releases/download/v$ver/upx-$ver-win64.zip" -OutFile "$env:TEMP\upx.zip"
+          $actual = (Get-FileHash "$env:TEMP\upx.zip" -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $sha256) { throw "UPX zip sha256 mismatch: expected $sha256, got $actual" }
+          Expand-Archive "$env:TEMP\upx.zip" -DestinationPath "$env:TEMP\upx"
+          $upx = Get-ChildItem "$env:TEMP\upx" -Recurse -Filter upx.exe | Select-Object -First 1 -ExpandProperty FullName
+          & $upx --best --lzma -f winpod.exe
 
       - name: Smoke test (initialize + tools/list over stdio)
         shell: pwsh
