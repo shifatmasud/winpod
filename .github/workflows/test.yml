@@ -26,19 +26,22 @@ jobs:
           out=$(gofmt -l .)
           if [ -n "$out" ]; then echo "not gofmt-clean:"; echo "$out"; exit 1; fi
 
+      - name: Compute Tailscale feature tags
+        run: echo "WINPOD_TAGS=$(bash build-tags.sh)" >> "$GITHUB_ENV"
+
       - name: Vet
-        run: go vet ./...
+        run: go vet -tags "$WINPOD_TAGS" ./...
 
       # The httptest-based integration suite runs fully on Linux via the
       # backend_other.go stub; no Tailscale creds or Windows desktop needed.
       - name: Test
-        run: go test -count=1 -coverprofile=coverage.out ./...
+        run: go test -count=1 -tags "$WINPOD_TAGS" -coverprofile=coverage.out ./...
 
       - name: Cross-compile Windows build
-        run: GOOS=windows go build -trimpath -ldflags="-s -w" -o winpod.exe .
+        run: GOOS=windows go build -trimpath -ldflags="-s -w" -tags "$WINPOD_TAGS" -o winpod.exe .
 
       - name: Cross-compile Windows vet
-        run: GOOS=windows go vet ./...
+        run: GOOS=windows go vet -tags "$WINPOD_TAGS" ./...
 
       - uses: actions/upload-artifact@v4
         with:
