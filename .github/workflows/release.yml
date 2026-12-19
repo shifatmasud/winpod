@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      upx:
+        description: "Pack amd64 exe with UPX (AV false-positive risk)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,11 +40,13 @@ jobs:
       - name: Build
         run: go build -trimpath -ldflags="-s -w" -tags "$env:WINPOD_TAGS" -o winpod.exe .
 
-      # UPX packs the exe ~3.5x smaller; it runs before the smoke test so CI
-      # exercises the artifact that actually ships. win64/arm64 is unsupported
-      # by UPX, so arm64 ships unpacked.
+      # UPX packs the exe ~3.5x smaller but triggers AV false positives
+      # (VirusTotal: 6/69 vendors incl. Microsoft and CrowdStrike flag the
+      # packed exe; the unpacked exe is 0/69). Opt-in via workflow_dispatch
+      # only - tag pushes always ship the unpacked exe. win64/arm64 is
+      # unsupported by UPX, so arm64 ships unpacked regardless.
       - name: Pack with UPX
-        if: matrix.goarch == 'amd64'
+        if: matrix.goarch == 'amd64' && inputs.upx == true
         shell: pwsh
         run: |
           $ver = "4.2.2"
