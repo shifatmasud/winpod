@@ -1,0 +1,22 @@
+/*
+ * WinPod owner UI layout. Every color, space, radius, type and time value
+ * comes from Shade-DS tokens injected by src/theme.ts (--shade-* vars).
+ * No plain CSS borders anywhere: containers/dividers use the exact
+ * getBorder1px box-shadow vars (--shade-border-1px-*), diffused.
+ */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--shade-base-surface-1);
+  color: var(--shade-base-content-1);
+  font-family: var(--shade-font-readable);
+  font-size: var(--shade-body-m-size);
+  line-height: var(--shade-body-m-lh);
+  -webkit-font-smoothing: antialiased;
+}
+button { font-family: inherit; }
+:focus-visible {
+  outline: var(--shade-outline-2px-focus);
+  outline-offset: var(--shade-outline-offset);
+}
+::selection { background: var(--shade-base-surface-3); }
