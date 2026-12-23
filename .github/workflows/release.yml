@@ -37,8 +37,14 @@ jobs:
         shell: bash
         run: echo "WINPOD_TAGS=$(bash build-tags.sh)" >> "$GITHUB_ENV"
 
+      - name: Require update public key (tag releases)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          WINPOD_RELEASE_PUBLIC_KEY_B64: ${{ vars.WINPOD_RELEASE_PUBLIC_KEY_B64 }}
+        run: |
+          if (-not $env:WINPOD_RELEASE_PUBLIC_KEY_B64) { Write-Error "WINPOD_RELEASE_PUBLIC_KEY_B64 variable is required for tag releases"; exit 1 }
       - name: Build
-        run: go build -trimpath -ldflags="-s -w" -tags "$env:WINPOD_TAGS" -o winpod.exe .
+        run: go build -trimpath -ldflags="-s -w -X main.winpodVersion=${{ github.ref_name }} -X main.updatePublicKeyB64=${{ vars.WINPOD_RELEASE_PUBLIC_KEY_B64 }}" -tags "$env:WINPOD_TAGS" -o winpod.exe .
 
       # UPX packs the exe ~3.5x smaller but triggers AV false positives
       # (VirusTotal: 6/69 vendors incl. Microsoft and CrowdStrike flag the
@@ -95,6 +101,39 @@ jobs:
           merge-multiple: true
           path: dist
 
+      - name: Build and sign update manifest
+        env:
+          TAG: ${{ github.ref_name }}
+          WINPOD_RELEASE_SIGNING_KEY_B64: ${{ secrets.WINPOD_RELEASE_SIGNING_KEY_B64 }}
+          WINPOD_RELEASE_PUBLIC_KEY_B64: ${{ vars.WINPOD_RELEASE_PUBLIC_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          test -n "$WINPOD_RELEASE_SIGNING_KEY_B64" || { echo "::error::WINPOD_RELEASE_SIGNING_KEY_B64 secret is required"; exit 1; }
+          test -n "$WINPOD_RELEASE_PUBLIC_KEY_B64" || { echo "::error::WINPOD_RELEASE_PUBLIC_KEY_B64 variable is required"; exit 1; }
+          python3 -m pip install --quiet "PyNaCl==1.5.0"
+          python3 - <<'PYEOF'
+          import base64, hashlib, json, os, pathlib, sys
+          from nacl.signing import SigningKey
+          tag = os.environ["TAG"]
+          seed = base64.b64decode(os.environ["WINPOD_RELEASE_SIGNING_KEY_B64"], validate=True)
+          if len(seed) != 32:
+              sys.exit("signing key must be base64 of a 32-byte Ed25519 seed")
+          key = SigningKey(seed)
+          pub = base64.b64encode(bytes(key.verify_key)).decode()
+          if pub != os.environ["WINPOD_RELEASE_PUBLIC_KEY_B64"].strip():
+              sys.exit("signing key does not match WINPOD_RELEASE_PUBLIC_KEY_B64")
+          assets = []
+          for arch in ("amd64", "arm64"):
+              name = f"winpod-windows-{arch}.exe"
+              data = pathlib.Path("dist", name).read_bytes()
+              assets.append({"goos": "windows", "goarch": arch, "url": f"https://github.com/${{ github.repository }}/releases/download/{tag}/{name}", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
+          manifest = {"version": tag, "channel": "stable", "assets": assets}
+          raw = json.dumps(manifest, indent=2).encode() + b"\n"
+          pathlib.Path("dist/manifest.json").write_bytes(raw)
+          sig = key.sign(raw).signature
+          pathlib.Path("dist/manifest.json.sig").write_text(base64.b64encode(sig).decode() + "\n")
+          print("signed manifest for", tag)
+          PYEOF
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}

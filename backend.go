@@ -370,12 +370,18 @@ func (a *App) guardDesktopInner(click *clickTarget, screenshot bool) error {
 // callBackend runs one tool action against the local desktop. It replaces
 // WinPod's sealed loopback RPC to the Android app: on the PC the backend
 // is in-process, so there is no bridge to reach or impersonate.
+var reporter = newSentryReporter(os.Getenv("WINPOD_SENTRY_DSN"))
+
 func (a *App) callBackend(ctx context.Context, action string, params map[string]any, caller rpcCaller) (json.RawMessage, error) {
 	if params == nil {
 		params = map[string]any{}
 	}
+	defer reporter.capturePanic(action)
 	started := time.Now()
 	res, summary, err := a.dispatchBackend(ctx, action, params)
+	if err != nil {
+		go reporter.captureToolError(action, err, time.Since(started))
+	}
 	if isMutatingAction(action) {
 		outcome := outcomeSent
 		if err != nil {

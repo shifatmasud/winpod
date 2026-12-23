@@ -53,7 +53,7 @@ func runStdio() error {
 	defer os.RemoveAll(stateDir)
 	app := newApp(stateDir)
 	app.protectConsole = false
-	app.setPaused(os.Getenv("WINPOD_PAUSED") == "1")
+	app.paused.Store(os.Getenv("WINPOD_PAUSED") == "1" || loadPaused(stateDirFor()))
 	log.Printf("WinPod stdio MCP server ready (temporary state)")
 	return serveStdio(context.Background(), os.Stdin, os.Stdout, app)
 }

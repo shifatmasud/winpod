@@ -299,6 +299,17 @@ func main() {
 	log.SetFlags(log.Ltime)
 	// Client-side subcommands (issue #1) are checked first: they take
 	// arguments of their own, so they must win over the flag scans below.
+	if len(os.Args) > 1 && os.Args[1] == "health" {
+		rep := runHealth(stateDirFor())
+		_ = json.NewEncoder(os.Stdout).Encode(rep)
+		if !rep.OK {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "update" {
+		os.Exit(runUpdateCommand(os.Args[2:]))
+	}
 	if cmd, rest := clientCommand(os.Args[1:]); cmd != "" {
 		if err := runClientCommand(cmd, rest); err != nil {
 			log.Fatalf("%s: %v", cmd, err)
@@ -352,7 +363,7 @@ func main() {
 
 	app := newApp(stateDir)
 	app.mode = mode
-	app.setPaused(os.Getenv("WINPOD_PAUSED") == "1")
+	app.paused.Store(os.Getenv("WINPOD_PAUSED") == "1" || loadPaused(stateDir))
 
 	emit("WinPod starting (mode=%s). State directory: %s", mode, stateDir)
 	app.rotatePairingCode("this run")
@@ -599,4 +610,48 @@ func triggerLocalRebind(ctx context.Context, lc *local.Client) error {
 		return fmt.Errorf("localapi rebind status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return nil
+}
+
+func runUpdateCommand(args []string) int {
+	repair, rollback := false, false
+	for _, a := range args {
+		switch a {
+		case "--repair":
+			repair = true
+		case "--rollback":
+			rollback = true
+		default:
+			fmt.Fprintln(os.Stderr, "usage: winpod update [--repair|--rollback]")
+			return 2
+		}
+	}
+	if repair && rollback {
+		fmt.Fprintln(os.Stderr, "usage: winpod update [--repair|--rollback]")
+		return 2
+	}
+	exePath, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "update:", err)
+		return 1
+	}
+	u := &updater{exePath: exePath, stateDir: stateDirFor(), health: healthCheckBinary}
+	if rollback {
+		if err := u.rollback(); err != nil {
+			fmt.Fprintln(os.Stderr, "update --rollback:", err)
+			return 1
+		}
+		fmt.Println("rolled back to the previous WinPod binary; restart WinPod")
+		return 0
+	}
+	m, err := fetchManifest(nil)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "update:", err)
+		return 1
+	}
+	if err := u.apply(m, repair); err != nil {
+		fmt.Fprintln(os.Stderr, "update:", err)
+		return 1
+	}
+	fmt.Printf("updated to %s; restart WinPod to run the new version\n", m.Version)
+	return 0
 }
