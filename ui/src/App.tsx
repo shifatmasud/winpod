@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Eye, EyeSlash, LockKeyOpen } from "@phosphor-icons/react";
 import Button from "./components/core/Button";
 import PodShell from "./PodShell";
-import podIcon from './assets/pod-icon.png';
+import podIconDark from './assets/pod-icon-dark.png';
+import podIconLight from './assets/pod-icon-light.png';
 import { applyShadeTokens, diffusedBorderColor, getBorder1px, getShadePalette, shadeTokens, type ShadeResolvedTheme } from "./theme";
 import { getStatus, revokeAll, revokeClient, rotatePairing, runUpdate, setPaused, unlockPairing, type ApiResult, type WinPodStatus } from "./api";
 
@@ -26,7 +26,6 @@ export default function App() {
   const [status, setStatus] = useState<WinPodStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
-  const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState("");
   const [guard, setGuard] = useState(true);
   const [control, setControl] = useState(true);
@@ -80,7 +79,7 @@ export default function App() {
 
   return <PodShell maxWidth={960}
     name="WinPod"
-    icon={<img src={podIcon} alt="" width={28} height={28} style={{borderRadius:7,display:'block'}} />}
+    icon={<img src={mode === 'dark' ? podIconDark : podIconLight} alt="" width={28} height={28} style={{borderRadius:7,display:'block'}} />}
     mode={mode} onToggleMode={() => setMode(mode === "dark" ? "light" : "dark")}
     page={page} onPage={setPage} paused={paused} notice={notice || loadError || undefined}
     pauseBody={!status ? "Asking WinPod how it's doing…" : paused
@@ -88,20 +87,15 @@ export default function App() {
       : "Remote access and webhooks are on. Agents can use this PC within granted scopes."}
     onPauseToggle={() => void act(() => setPaused(!paused), paused ? "Resumed. Agents can connect again." : "Paused. All agent calls are refused.")}
     alert={status && !tailscaleOnline ? { text: "Tailscale is offline.", actionLabel: "Fix", onAction: () => void refresh().then(() => flash("Checked again. Start Tailscale on this PC if it is still offline.")) } : undefined}
-    pairingCode={status ? (revealed ? status.pairing_code.replace(/(\d{3})(\d{3})/, "$1 $2") : "••• •••") : "••• •••"}
+    pairingCode={status ? status.pairing_code.replace(/(\d{3})(\d{3})/, "$1 $2") : "··· ···"}
     pairingHelper={locked
       ? `Pairing is locked for about ${Math.max(1, Math.ceil((status?.pairing.locked_for_ms ?? 0) / 60000))} more min after wrong codes.`
       : "Enter this code on the browser consent page when connecting a new client."}
     codeCopied={copied === "code"}
     onCopyCode={() => status && copy("code", status.pairing_code)}
-    newCodeLabel="New"
-    onNewCode={() => { setRevealed(true); void act(rotatePairing, "New pairing code ready."); }}
-    codeExtra={<div style={{ display: "flex", gap: S.M, flexWrap: "wrap", marginTop: S.L }}>
-      <Button variant="secondary" size="M" icon={revealed ? <EyeSlash size={20} weight="bold" /> : <Eye size={20} weight="bold" />}
-        label={revealed ? "Hide code" : "Reveal code"} onClick={() => setRevealed(r => !r)} />
-      {locked && <Button variant="tertiary" size="M" icon={<LockKeyOpen size={20} weight="bold" />} label="Unlock pairing"
-        onClick={() => void act(unlockPairing, "Pairing is unlocked.")} />}
-    </div>}
+    onNewCode={() => locked
+      ? void act(unlockPairing, "Pairing is unlocked.")
+      : void act(rotatePairing, "New pairing code ready.")}
     mcpUrl={mcpUrl} urlCopied={copied === "url"} onCopyUrl={() => copy("url", mcpUrl)}
     onShareUrl={async () => { try { await navigator.share({ title: "WinPod MCP", url: mcpUrl }); } catch { copy("url", mcpUrl); } }}
     clients={(status?.clients ?? []).map(c => ({ id: c.client_id, name: c.client_name || "Unnamed client", meta: `Paired ${relativeTime(c.created_at)} · ${c.scopes.join(" · ")}` }))}
