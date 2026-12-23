@@ -1,0 +1,4 @@
+node_modules/
+*.tsbuildinfo
+# dist/ is kept: the Go binary embeds it via go:embed, so building the
+# single exe never needs Node. Rebuild with `npm run build` after UI changes.
