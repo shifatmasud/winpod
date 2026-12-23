@@ -154,7 +154,7 @@ let mock: WinPodStatus = {
   paused: false,
   mcp_url: "https://winpod.your-tailnet.ts.net/mcp",
   pairing_code: "482913",
-  pairing: { failures: 3, locked_for_ms: 125_000 },
+  pairing: { failures: 0, locked_for_ms: 0 },
   clients: [
     {
       client_id: "cl_9f2ka81mzq",
