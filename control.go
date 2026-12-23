@@ -50,6 +50,7 @@ func (a *App) isPaused() bool { return a.paused.Load() }
 
 func (a *App) setPaused(paused bool) {
 	if a.paused.Swap(paused) != paused {
+		persistPaused(stateDirFor(), paused)
 		log.Printf("[Control] paused=%v", paused)
 	}
 }

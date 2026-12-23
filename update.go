@@ -1,0 +1,244 @@
+package main
+
+// Self-update loop: signed release manifest -> verified download -> atomic
+// binary swap -> health check -> rollback on failure.
+//
+// Trust rules (fail closed):
+//   - The manifest must carry a valid Ed25519 signature from the release
+//     key whose public half is embedded at build time
+//     (-ldflags -X main.updatePublicKeyB64=...). No key, no update.
+//   - The asset must match the manifest SHA-256 and size exactly.
+//   - Asset and manifest URLs must be https.
+//   - Downgrades are refused; `winpod update --repair` reinstalls the
+//     same-or-older signed build only when the owner explicitly asks.
+//   - The state directory (pairing tokens, revocations, Tailscale node,
+//     persisted pause) is never touched: only the binary is swapped, so
+//     pairing/pause/revoke survive every update and rollback. The
+//     launcher already re-invokes the binary by path, so a swapped binary
+//     is picked up on the next supervised restart.
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// winpodVersion is stamped by the release workflow (-X main.winpodVersion).
+var winpodVersion = "dev"
+
+// updatePublicKeyB64 is the base64 Ed25519 release public key, stamped by
+// the release workflow. Empty in dev builds: updates refuse to run.
+var updatePublicKeyB64 = ""
+
+const (
+	updateManifestURL = "https://github.com/shifatmasud/winpod/releases/latest/download/manifest.json"
+	maxManifestBytes  = 64 << 10
+	maxAssetBytes     = 128 << 20
+)
+
+type releaseAsset struct {
+	GOOS   string `json:"goos"`
+	GOARCH string `json:"goarch"`
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+type releaseManifest struct {
+	Version string         `json:"version"`
+	Channel string         `json:"channel"`
+	Assets  []releaseAsset `json:"assets"`
+}
+
+func verifyManifest(data, sig []byte, pub ed25519.PublicKey) (*releaseManifest, error) {
+	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, data, sig) {
+		return nil, fmt.Errorf("release manifest signature invalid")
+	}
+	var m releaseManifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		return nil, fmt.Errorf("release manifest: %w", err)
+	}
+	if m.Version == "" || len(m.Assets) == 0 {
+		return nil, fmt.Errorf("release manifest incomplete")
+	}
+	return &m, nil
+}
+
+// compareVersions compares vX.Y.Z tags; returns -1, 0 or 1.
+func compareVersions(a, b string) int {
+	parse := func(s string) [3]int {
+		var out [3]int
+		for i, p := range strings.SplitN(strings.TrimPrefix(s, "v"), ".", 3) {
+			if i > 2 {
+				break
+			}
+			out[i], _ = strconv.Atoi(strings.SplitN(p, "-", 2)[0])
+		}
+		return out
+	}
+	pa, pb := parse(a), parse(b)
+	for i := 0; i < 3; i++ {
+		if pa[i] != pb[i] {
+			if pa[i] < pb[i] {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
+}
+
+type updater struct {
+	exePath  string
+	stateDir string // never written; kept to prove/document preservation
+	client   *http.Client
+	// health verifies the swapped-in binary (pc_status/screenshot seam in
+	// production: `winpod health`). Failure triggers rollback.
+	health func(exePath string) error
+}
+
+func (u *updater) assetFor(m *releaseManifest) (*releaseAsset, error) {
+	for i := range m.Assets {
+		if m.Assets[i].GOOS == runtime.GOOS && m.Assets[i].GOARCH == runtime.GOARCH {
+			return &m.Assets[i], nil
+		}
+	}
+	return nil, fmt.Errorf("no %s/%s asset in release %s", runtime.GOOS, runtime.GOARCH, m.Version)
+}
+
+func (u *updater) download(a *releaseAsset, dst string) error {
+	if !strings.HasPrefix(a.URL, "https://") {
+		return fmt.Errorf("refusing non-https asset URL")
+	}
+	client := u.client
+	if client == nil {
+		client = &http.Client{Timeout: 5 * time.Minute}
+	}
+	resp, err := client.Get(a.URL)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("download: %s", resp.Status)
+	}
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, maxAssetBytes+1))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	if n != a.Size || hex.EncodeToString(h.Sum(nil)) != strings.ToLower(a.SHA256) {
+		return fmt.Errorf("asset checksum/size mismatch (got %d bytes)", n)
+	}
+	return nil
+}
+
+// apply swaps in the manifest's asset for this platform. repair=true is the
+// owner's explicit same/older reinstall; otherwise downgrades refuse.
+func (u *updater) apply(m *releaseManifest, repair bool) error {
+	if !repair && winpodVersion != "dev" && compareVersions(m.Version, winpodVersion) <= 0 {
+		return fmt.Errorf("refusing downgrade/no-op: %s is not newer than %s (use --repair to reinstall)", m.Version, winpodVersion)
+	}
+	a, err := u.assetFor(m)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(u.exePath)
+	tmp := filepath.Join(dir, ".winpod-update.tmp")
+	backup := u.exePath + ".bak"
+	defer os.Remove(tmp)
+	if err := u.download(a, tmp); err != nil {
+		return err
+	}
+	// Windows allows renaming a running exe; it does not allow overwriting
+	// one. Rename current -> .bak, new -> current, health-check, and put
+	// .bak back on any failure. State dir is untouched throughout.
+	os.Remove(backup)
+	if err := os.Rename(u.exePath, backup); err != nil {
+		return fmt.Errorf("backup current binary: %w", err)
+	}
+	if err := os.Rename(tmp, u.exePath); err != nil {
+		os.Rename(backup, u.exePath)
+		return fmt.Errorf("install new binary: %w", err)
+	}
+	if u.health != nil {
+		if err := u.health(u.exePath); err != nil {
+			os.Remove(u.exePath)
+			if rerr := os.Rename(backup, u.exePath); rerr != nil {
+				return fmt.Errorf("health check failed (%v) and rollback failed: %w", err, rerr)
+			}
+			return fmt.Errorf("health check failed, rolled back: %w", err)
+		}
+	}
+	return nil // .bak kept: `winpod update --rollback` restores it manually.
+}
+
+// rollback restores the .bak binary kept by the last successful update.
+func (u *updater) rollback() error {
+	backup := u.exePath + ".bak"
+	if _, err := os.Stat(backup); err != nil {
+		return fmt.Errorf("no backup binary to roll back to")
+	}
+	failed := u.exePath + ".failed"
+	os.Remove(failed)
+	if err := os.Rename(u.exePath, failed); err != nil {
+		return err
+	}
+	if err := os.Rename(backup, u.exePath); err != nil {
+		os.Rename(failed, u.exePath)
+		return err
+	}
+	return nil
+}
+
+func fetchManifest(client *http.Client) (*releaseManifest, error) {
+	pub, err := base64.StdEncoding.DecodeString(updatePublicKeyB64)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return nil, fmt.Errorf("this build has no embedded release key; updates are disabled")
+	}
+	if client == nil {
+		client = &http.Client{Timeout: time.Minute}
+	}
+	get := func(url string, cap int64) ([]byte, error) {
+		resp, err := client.Get(url)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("%s: %s", url, resp.Status)
+		}
+		return io.ReadAll(io.LimitReader(resp.Body, cap))
+	}
+	data, err := get(updateManifestURL, maxManifestBytes)
+	if err != nil {
+		return nil, err
+	}
+	sigB64, err := get(updateManifestURL+".sig", 4096)
+	if err != nil {
+		return nil, err
+	}
+	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sigB64)))
+	if err != nil {
+		return nil, fmt.Errorf("manifest signature encoding: %w", err)
+	}
+	return verifyManifest(data, sig, ed25519.PublicKey(pub))
+}

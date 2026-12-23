@@ -305,6 +305,30 @@ is validated on real desktops (see SECURITY.md).
   ask. It is built from the source in this folder.
 - No notifications or multi-monitor support. Clipboard is text-only (`pc_clipboard_get` / `pc_clipboard_set`); image and file clipboard formats are not supported.
 
+## Updates, health and error reporting
+
+`winpod update` downloads the latest signed release manifest, verifies its
+Ed25519 signature against the public key baked into the binary, checks the
+asset SHA-256 and size, health-checks the new binary, and only then swaps it
+in (keeping the previous binary for `winpod update --rollback`).
+`winpod update --repair` reinstalls the latest release even when the version
+matches. Restart WinPod after an update or rollback. Release builds fail
+closed: a tag release without the signing secret/public-key variable does
+not publish.
+
+`winpod health` prints a JSON health report (version, state directory
+readability, persisted pause state) and exits non-zero when unhealthy; the
+updater uses the same check before accepting a new binary.
+
+Pausing from the console (`pause`/`resume`) is persisted in the state
+directory, so a paused WinPod stays paused across restarts.
+`WINPOD_PAUSED=1` also forces the paused state at startup.
+
+Error reporting is opt-in and off by default: set `WINPOD_SENTRY_DSN` to a
+Sentry DSN and tool errors/panics are reported with only the tool name, error
+type, release version and elapsed time. Arguments, results, screenshots,
+clipboard/file contents and tokens are never sent.
+
 ## Build
 
 ```sh
