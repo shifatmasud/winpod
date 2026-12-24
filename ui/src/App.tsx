@@ -92,8 +92,11 @@ export default function App() {
   const sectionCard: React.CSSProperties = { background: p.Base.Surface[2], borderRadius: R.XL, padding: S.XL, boxSizing: 'border-box', minWidth: 0, ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) };
   const sectionTitle: React.CSSProperties = { margin: 0, color: p.Base.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Title.M.fontSize, fontWeight: T.Title.M.fontWeight, lineHeight: T.Title.M.lineHeight };
   const sectionBody: React.CSSProperties = { color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight, margin: `${S.XS}px 0 ${S.L}px` };
-  const actionRow: React.CSSProperties = { display: 'flex', gap: S.M, flexWrap: 'wrap' };
-  const splitRow: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: S.L, padding: `${S.S}px 0` };
+  // DroidPod parity (perfect standard): paired actions / split rows
+  // hug at S — tighter than unrelated header controls (M), so the
+  // group reads as one unit (proximity ladder, within-group XS/S).
+  const actionRow: React.CSSProperties = { display: 'flex', gap: S.S, flexWrap: 'wrap' };
+  const splitRow: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: S.S, padding: `${S.S}px 0` };
   const rowLabel: React.CSSProperties = { color: p.Base.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight };
   const mcpUrl = status?.mcp_url ?? "—";
   const pairingCode = status ? status.pairing_code.replace(/(\d{3})(\d{3})/, "$1 $2") : "··· ···";

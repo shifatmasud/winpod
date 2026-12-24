@@ -27,7 +27,8 @@
  *   8. proximity   in PodShell/App, XL is card padding + between-card
  *                  gap only: no flex gap / marginTop / divider margin
  *                  at XL (within group XS/S, between groups L,
- *                  between cards XL — never inverted).
+ *                  between cards XL — never inverted). Paired actions
+ *                  (actionRow/splitRow) hug at S, DroidPod parity.
  *
  * Narrow exceptions (documented, not loopholes):
  *   - RippleLayer's animated borderWidth/borderStyle/borderColor ring is
@@ -185,6 +186,13 @@ export function lintSource(rawSrc, relPath, tokenHexes = new Set()) {
       push(line, 'proximity-inversion',
         'XL inside a card — proximity scale is within XS/S, between groups L, between cards XL');
     }
+    // DroidPod parity: paired actions (actionRow) and split rows hug
+    // at S, tighter than unrelated header controls (M).
+    if (relPath === 'src/App.tsx' &&
+        /const (actionRow|splitRow)\b[^;]*gap:\s*S\.(M|L|XL)\b/.test(text)) {
+      push(line, 'proximity-inversion',
+        'paired actions/split row wider than S — DroidPod standard hugs at S (within-group)');
+    }
     if (/-webkit-tap-highlight-color\s*:\s*(?!\s*transparent\b)/.test(text) ||
         /WebkitTapHighlightColor\s*:\s*['"](?!transparent['"])/.test(text)) {
       push(line, 'tap-color', '-webkit-tap-highlight-color must be transparent (no tap color)');
@@ -210,6 +218,7 @@ function selfTest() {
     "const d = { transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] } };",
     "const e = { WebkitTapHighlightColor: 'rgba(0,0,0,0.2)' };",
     "const f = <div style={{ display: 'flex', gap: S.XL, marginTop: S.XL }} />;",
+    "const actionRow = { display: 'flex', gap: S.M, flexWrap: 'wrap' };",
   ].join('\n');
   const found = lintSource(bad, 'src/App.tsx');
   const rules = new Set(found.map((v) => v.rule));
