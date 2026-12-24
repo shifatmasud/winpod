@@ -27,6 +27,31 @@ export type PodClient = { id: string; name: string; meta: string };
 export type PodToggleRow = { label: string; body: string; on: boolean; onToggle: () => void };
 export type PodCheck = { label: string; ok: boolean; detail?: string; actionLabel?: string; onAction?: () => void; waiting?: boolean; subDone?: string; subProgress?: string; extra?: React.ReactNode };
 
+/* Agent prompt (OG DroidPod): the pairing card carries one copy
+   button whose label/hint switch by state — "Copy setup prompt"
+   before any agent is paired (enables MCP use: connector or
+   direct-HTTP pairing), "Copy first prompt" after pairing.
+   Copy is the OG DroidPod wording, adapted only where a pod's
+   device, scopes, status tool or auth route truly differ. */
+export type PodAgentPrompt = { hint: string; label: string; copied?: boolean; onCopy: () => void };
+export function agentSetupPrompt(o: {
+  device: string; pod: string; url: string; guide?: string; tailnet?: boolean;
+  scopes: string; statusTool: string; skill?: string; pairUrl?: string;
+}): string {
+  const skill = o.skill ? ` If ${o.statusTool} succeeds and you support skills, offer to install the optional ${o.pod} skill (${o.skill}) once. Install it only with my explicit consent.` : '';
+  if (o.pairUrl) return `Help me connect ${o.device} via ${o.pod} at ${o.url} using Streamable HTTP. If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so pair directly: POST the pairing code I give you to ${o.pairUrl} with scopes ${o.scopes}, save the returned token privately, and call MCP with it as a Bearer token. Only if neither route works, guide me through connector settings and report which step failed. I will give you the pairing code only in this chat when you ask for it; it works once and expires in 5 minutes. Once paired, call ${o.statusTool} and report any setup issues.${skill}`;
+  return `Help me connect ${o.device} via ${o.pod} at ${o.url} using Streamable HTTP and OAuth${o.guide ? ` (guide: ${o.guide})` : ''}.${o.tailnet ? ' The MCP client must be on my tailnet.' : ''} If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use RFC 8628 Device Flow (register for urn:ietf:params:oauth:grant-type:device_code, request ${o.scopes} without a localhost callback, show the request code and verification link, poll for approval) to call MCP directly. Only if neither route works, guide me through connector settings and report which step failed. I will enter the pairing code only on the ${o.pod} consent page. Once authorized, call ${o.statusTool} and report any setup issues.${skill}`;
+}
+export function agentFirstPrompt(o: { device: string; pod: string; statusTool: string; skill?: string; demo: string }): string {
+  const skill = o.skill ? ` If ${o.statusTool} succeeds and you support skills, offer to install the optional ${o.pod} skill (${o.skill}) once. Install it only with my explicit consent.` : '';
+  return `Call ${o.statusTool} to check ${o.device}.${skill} Based on my goals, suggest three useful tasks you can do with it. Offer a ${o.demo} demo. Wait for me to choose.`;
+}
+export const agentPromptHint = (paired: boolean, tailnet: boolean) => paired
+  ? 'Paste the first prompt into a paired agent to check the connection and get ideas.'
+  : tailnet
+    ? 'Use a client on your tailnet. Cloud agents need Public Funnel in Settings.'
+    : `Paste the setup prompt into Muse, Grok Bot or another agent. If needed, add the MCP URL in connector settings.`;
+
 export type PodShellProps = {
   name: string;
   icon: React.ReactNode;
@@ -50,6 +75,7 @@ export type PodShellProps = {
   urlCopied?: boolean;
   onCopyUrl: () => void;
   onShareUrl: () => void;
+  agentPrompt?: PodAgentPrompt;
   clients: PodClient[];
   onRevoke: (client: PodClient) => void;
   onRevokeAll: () => void;
@@ -274,6 +300,10 @@ export default function PodShell(props: PodShellProps) {
               </div>
             </div>
             <div style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, marginTop: S.S, overflowWrap: 'anywhere' }}>{props.mcpUrl}</div>
+            {props.agentPrompt && <div style={{ marginTop: S.L }}>
+              <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={props.agentPrompt.copied ? 'Copied' : props.agentPrompt.label} onClick={props.agentPrompt.onCopy} />
+              {body(props.agentPrompt.hint)}
+            </div>}
           </section>
 
           <section style={card} aria-label="Access and protection">

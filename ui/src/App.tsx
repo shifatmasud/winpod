@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Button from "./components/core/Button";
 import Toggle from "./components/core/Toggle";
-import PodShell from "./PodShell";
+import PodShell, { agentSetupPrompt, agentFirstPrompt, agentPromptHint } from "./PodShell";
 import podIconDark from './assets/pod-icon-dark.png';
 import podIconLight from './assets/pod-icon-light.png';
 import { applyShadeTokens, diffusedBorderColor, getBorder1px, getShadePalette, shadeFonts, shadeTokens, type ShadeResolvedTheme } from "./theme";
@@ -149,6 +149,14 @@ export default function App() {
       : void act(rotatePairing, "New pairing code ready.")}
     mcpUrl={mcpUrl} urlCopied={copied === "url"} onCopyUrl={() => copy("url", mcpUrl)}
     onShareUrl={async () => { try { await navigator.share({ title: "WinPod MCP", url: mcpUrl }); } catch { copy("url", mcpUrl); } }}
+    agentPrompt={{
+      hint: agentPromptHint((status?.clients.length ?? 0) > 0, network === "tailnet"),
+      label: (status?.clients.length ?? 0) > 0 ? "Copy first prompt" : "Copy setup prompt",
+      copied: copied === "prompt",
+      onCopy: () => void copy("prompt", (status?.clients.length ?? 0) > 0
+        ? agentFirstPrompt({ device: "my Windows PC", pod: "WinPod", statusTool: "pc_status", demo: "Calculator" })
+        : agentSetupPrompt({ device: "my Windows PC", pod: "WinPod", url: mcpUrl, guide: "https://raw.githubusercontent.com/shifatmasud/winpod/main/llms-install.md", tailnet: network === "tailnet", scopes: "pc:read pc:control", statusTool: "pc_status" })),
+    }}
     clients={(status?.clients ?? []).map(c => ({ id: c.client_id, name: c.client_name || "Unnamed client", meta: `Paired ${new Date(c.created_at).toLocaleString()}` }))}
     onRevoke={c => void act(() => revokeClient(c.id), `${c.name} revoked.`)}
     onRevokeAll={() => void act(revokeAll, "All clients revoked.")}
@@ -198,10 +206,6 @@ export default function App() {
       <section aria-label="Debug console" style={sectionCard}>
         <h2 style={sectionTitle}>Debug console</h2>
         <p style={sectionBody}>{paused ? "Paused" : tailscaleOnline ? "Live" : "Offline"} · v{status?.version ?? "—"} · Service {status ? "running" : "stopped"} · RPC {status ? "listening" : "off"} · Control {lastOutcome ?? "unknown"}</p>
-        <div style={actionRow}>
-          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Copy first prompt"
-            onClick={() => void copy('prompt', `Connect to WinPod MCP at ${mcpUrl} and observe my PC.`)} />
-        </div>
         <h3 style={{ ...sectionTitle, fontSize: T.Title.S.fontSize, lineHeight: T.Title.S.lineHeight, margin: `${S.L}px 0 ${S.S}px` }}>Recent activity</h3>
         {(status?.last_actions ?? []).slice(-30).reverse().map((a, i) => (
           <p key={`${a.ts}-${i}`} style={{ color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.S.fontSize, lineHeight: T.Body.S.lineHeight, margin: `${S.XS}px 0` }}>
