@@ -24,6 +24,10 @@
  *                  duration (use shadeEase / shadeStateLayerTransition:
  *                  StateLayer hover is 300ms ease-out grow, ease-in shrink).
  *   7. tap color   -webkit-tap-highlight-color must be transparent.
+ *   8. proximity   in PodShell/App, XL is card padding + between-card
+ *                  gap only: no flex gap / marginTop / divider margin
+ *                  at XL (within group XS/S, between groups L,
+ *                  between cards XL — never inverted).
  *
  * Narrow exceptions (documented, not loopholes):
  *   - RippleLayer's animated borderWidth/borderStyle/borderColor ring is
@@ -174,6 +178,13 @@ export function lintSource(rawSrc, relPath, tokenHexes = new Set()) {
     if (dur && Number(dur[1]) !== 0) {
       push(line, 'hardcoded-motion', `duration: ${dur[1]} — use shadeTokens.Time / shadeStateLayerTransition`);
     }
+    if ((relPath === 'src/PodShell.tsx' || relPath === 'src/App.tsx') &&
+        (/display:\s*'flex'[^}]*gap:\s*S\.XL\b/.test(text) ||
+         /marginTop:\s*S\.XL\b/.test(text) ||
+         /margin:\s*`\$\{S\.XL\}px 0`/.test(text))) {
+      push(line, 'proximity-inversion',
+        'XL inside a card — proximity scale is within XS/S, between groups L, between cards XL');
+    }
     if (/-webkit-tap-highlight-color\s*:\s*(?!\s*transparent\b)/.test(text) ||
         /WebkitTapHighlightColor\s*:\s*['"](?!transparent['"])/.test(text)) {
       push(line, 'tap-color', '-webkit-tap-highlight-color must be transparent (no tap color)');
@@ -198,10 +209,11 @@ function selfTest() {
     "const c = { background: 'rgb(1,2,3)', width: 720, fontFamily: 'system-ui' };",
     "const d = { transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] } };",
     "const e = { WebkitTapHighlightColor: 'rgba(0,0,0,0.2)' };",
+    "const f = <div style={{ display: 'flex', gap: S.XL, marginTop: S.XL }} />;",
   ].join('\n');
   const found = lintSource(bad, 'src/App.tsx');
   const rules = new Set(found.map((v) => v.rule));
-  const need = ['hardcoded-color', 'plain-border', 'hardcoded-spacing', 'raw-control', 'hardcoded-font', 'hardcoded-motion', 'tap-color'];
+  const need = ['hardcoded-color', 'plain-border', 'hardcoded-spacing', 'raw-control', 'hardcoded-font', 'hardcoded-motion', 'tap-color', 'proximity-inversion'];
   const missing = need.filter((r) => !rules.has(r));
   const clean = lintSource(
     "const ok = <Button label='x' style={{ padding: S.XL, ...getBorder1px(c), border: 'none', margin: 0, WebkitTapHighlightColor: 'transparent' }} transition={shadeStateLayerTransition.Grow} />;",

@@ -91,9 +91,9 @@ export default function App() {
   const S = shadeTokens.Space, R = shadeTokens.Radius, T = shadeTokens.Type.Readable;
   const sectionCard: React.CSSProperties = { background: p.Base.Surface[2], borderRadius: R.XL, padding: S.XL, boxSizing: 'border-box', minWidth: 0, ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) };
   const sectionTitle: React.CSSProperties = { margin: 0, color: p.Base.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Title.M.fontSize, fontWeight: T.Title.M.fontWeight, lineHeight: T.Title.M.lineHeight };
-  const sectionBody: React.CSSProperties = { color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight, margin: `${S.S}px 0 ${S.L}px` };
-  const actionRow: React.CSSProperties = { display: 'flex', gap: S.S, flexWrap: 'wrap' };
-  const splitRow: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: S.S, padding: `${S.S}px 0` };
+  const sectionBody: React.CSSProperties = { color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight, margin: `${S.XS}px 0 ${S.L}px` };
+  const actionRow: React.CSSProperties = { display: 'flex', gap: S.M, flexWrap: 'wrap' };
+  const splitRow: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: S.L, padding: `${S.S}px 0` };
   const rowLabel: React.CSSProperties = { color: p.Base.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight };
   const mcpUrl = status?.mcp_url ?? "—";
   const pairingCode = status ? status.pairing_code.replace(/(\d{3})(\d{3})/, "$1 $2") : "··· ···";
@@ -113,7 +113,7 @@ export default function App() {
     { label: "Pair a client", ok: (status?.clients.length ?? 0) > 0, detail: "Enter this pairing code on the browser consent page when connecting a new client.",
       extra: <div>
         <div style={{ fontFamily: shadeFonts.Readable, fontSize: S['3XL'], lineHeight: `${S['5XL']}px`, fontWeight: T.Title.M.fontWeight, letterSpacing: S.S, color: p.Base.Content[1] }}>{pairingCode}</div>
-        <div style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, color: p.Base.Content[2], margin: `${S.S}px 0 ${S.L}px`, overflowWrap: 'anywhere' }}>{mcpUrl}</div>
+        <div style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, color: p.Base.Content[2], margin: `${S.XS}px 0 ${S.L}px`, overflowWrap: 'anywhere' }}>{mcpUrl}</div>
         <Button variant="primary" size="L" label={copied === "code" ? "Copied" : "Copy pairing code"} onClick={() => status && copy("code", status.pairing_code)} />
       </div> },
   ];
@@ -183,7 +183,7 @@ export default function App() {
       <section aria-label="PC" style={sectionCard}>
         <h2 style={sectionTitle}>PC</h2>
         <p style={sectionBody}>Update and repair run on this PC. Same screen here and in the app.</p>
-        <div style={{ ...actionRow, marginTop: S.S }}>
+        <div style={actionRow}>
           <Button variant="primary" size="M" label="Check for update"
             onClick={() => void act(() => runUpdate("check"), "Checked for updates.")} />
           <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Repair"
@@ -195,11 +195,11 @@ export default function App() {
       <section aria-label="Debug console" style={sectionCard}>
         <h2 style={sectionTitle}>Debug console</h2>
         <p style={sectionBody}>{paused ? "Paused" : tailscaleOnline ? "Live" : "Offline"} · v{status?.version ?? "—"} · Service {status ? "running" : "stopped"} · RPC {status ? "listening" : "off"} · Control {lastOutcome ?? "unknown"}</p>
-        <div style={{ ...actionRow, marginTop: S.L }}>
+        <div style={actionRow}>
           <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Copy first prompt"
             onClick={() => void copy('prompt', `Connect to WinPod MCP at ${mcpUrl} and observe my PC.`)} />
         </div>
-        <h3 style={{ ...sectionTitle, fontSize: T.Title.S.fontSize, lineHeight: T.Title.S.lineHeight, margin: `${S.L + S.XS}px 0 ${S.S}px` }}>Recent activity</h3>
+        <h3 style={{ ...sectionTitle, fontSize: T.Title.S.fontSize, lineHeight: T.Title.S.lineHeight, margin: `${S.L}px 0 ${S.S}px` }}>Recent activity</h3>
         {(status?.last_actions ?? []).slice(-30).reverse().map((a, i) => (
           <p key={`${a.ts}-${i}`} style={{ color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.S.fontSize, lineHeight: T.Body.S.lineHeight, margin: `${S.XS}px 0` }}>
             {new Date(a.ts).toLocaleString()} · call {a.tool} · {a.outcome}{a.took_ms > 0 ? ` · ${a.took_ms} ms` : ""}
