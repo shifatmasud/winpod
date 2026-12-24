@@ -23,7 +23,8 @@ export default function App() {
     try { return localStorage.getItem("winpod.themeMode") === "light" ? "light" : "dark"; } catch { return "dark"; }
   });
   const [page, setPage] = useState(params.get("page") === "settings" ? "settings" : "home");
-  const [status, setStatus] = useState<WinPodStatus | null>(null);
+  const mockSetup = params.get("mock") === "setup";
+  const [status, setStatus] = useState<WinPodStatus | null>(mockSetup ? ({ version: "0.1.0", paused: false, pairing_code: "482913", pairing: { locked_for_ms: 0 }, tailscale: { online: false }, mcp_url: "https://winpod.example.ts.net/mcp", clients: [], sentry: { configured: false }, last_actions: [{ ts: new Date().toISOString(), tool: "pc_snapshot", outcome: "ok", took_ms: 42 }] } as unknown as WinPodStatus) : null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState("");
@@ -49,6 +50,7 @@ export default function App() {
     return res;
   }, []);
   useEffect(() => {
+    if (mockSetup) return;
     void refresh();
     const id = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 5000);
     return () => clearInterval(id);
@@ -122,6 +124,12 @@ export default function App() {
       onTest: () => flash(webhookUrl ? "Test notification sent." : "Add a URL first, then send a test."),
       note: webhookUrl ? "On. Agent events are pushed as they arrive." : "Off. Add a URL to push agent events as they arrive.",
     }}
+    setup={{ steps: [
+      { label: "WinPod service", ok: !!status, detail: "Start WinPod on this PC.", actionLabel: "Check again", onAction: () => void refresh() },
+      { label: "Tailscale & Funnel", ok: tailscaleOnline, detail: "Start Tailscale so agents can reach this PC.", actionLabel: "Check again", onAction: () => void refresh() },
+      { label: "Pair a client", ok: (status?.clients.length ?? 0) > 0, detail: "Enter the pairing code on the browser consent page." },
+    ] }}
+    debugLog={[`status: ${status ? "online" : "offline"}`, `paused: ${paused}`, `tailscale: ${tailscaleOnline ? "online" : "offline"}`, `clients: ${status?.clients.length ?? 0}`, ...(status?.last_actions ?? []).map(a => `${a.ts} ${a.tool} ${a.outcome} ${a.took_ms}ms`)]}
     checks={[
       { label: "MCP server", ok: !!status, detail: "WinPod did not answer. Start WinPod on this PC.", actionLabel: "Check again", onAction: () => void refresh() },
       { label: "Tailscale & Funnel", ok: tailscaleOnline, detail: "Start Tailscale on this PC so agents can reach WinPod.", actionLabel: "Check again", onAction: () => void refresh() },

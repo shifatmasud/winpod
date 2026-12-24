@@ -68,6 +68,8 @@ export type PodShellProps = {
   };
   checks: PodCheck[];
   settingsExtra?: React.ReactNode;
+  setup?: { steps: PodCheck[] };
+  debugLog?: string[];
   notice?: string;
   maxWidth?: number;
 };
@@ -101,7 +103,7 @@ export default function PodShell(props: PodShellProps) {
   const ready = props.checks.filter(c => c.ok).length;
 
   return (
-    <main style={{ minHeight: '100dvh', background: p.Base.Surface[1], color: p.Base.Content[1], fontFamily: shadeFonts.Readable, padding: S.L, boxSizing: 'border-box' }}>
+    <main style={{ WebkitTapHighlightColor: 'transparent', minHeight: '100dvh', background: p.Base.Surface[1], color: p.Base.Content[1], fontFamily: shadeFonts.Readable, padding: S.L, boxSizing: 'border-box' }}>
       <div style={{ maxWidth: props.maxWidth ?? 720, width: '100%', margin: '0 auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: S.L, boxSizing: 'border-box' }}>
         <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: S.S, padding: `${S.S}px 0` }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: S.S, minWidth: 0 }}>
@@ -121,6 +123,19 @@ export default function PodShell(props: PodShellProps) {
         {props.notice && <div role="status" style={{ ...card, padding: S.L, background: p.Success.Surface[1], color: p.Success.Content[1], fontSize: T.Body.M.fontSize }}>{props.notice}</div>}
 
         {page === 'home' && <>
+          {props.setup && props.setup.steps.some(c => !c.ok) && <section style={card} aria-label="Finish setup">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>{title('Finish setup')}{label(`${props.setup.steps.filter(c=>c.ok).length} of ${props.setup.steps.length} ready`)}</div>
+            <div style={{ display: 'grid', gap: S.L, marginTop: S.XL }}>
+              {props.setup.steps.map(c => <div key={c.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: S.M, minWidth: 0 }}>
+                  {c.ok ? <span aria-hidden="true" style={{ flex: 'none', width: S.XL+S.XS, height: S.XL+S.XS, borderRadius: R.Full, background: p.Success.Content[1], color: p.Base.Surface[1], display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Check size={S.L} weight="bold" /></span>
+                  : <Circle size={S.XL+S.XS} weight="bold" color={p.Warning.Content[1]} />}
+                  <div><div style={{ fontSize: T.Body.L.fontSize }}>{c.label}</div>{!c.ok && c.detail && body(c.detail)}</div>
+                </div>
+                {!c.ok && c.actionLabel && c.onAction && <div style={{ flex: 'none' }}><Button variant="secondary" size="L" label={c.actionLabel} onClick={c.onAction} /></div>}
+              </div>)}
+            </div>
+          </section>}
           <section style={banner(paused ? 'warning' : 'success')} aria-label="Status">
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: S.S, flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
@@ -259,6 +274,13 @@ export default function PodShell(props: PodShellProps) {
                 </div>
               ))}
             </div>}
+          </section>
+          <section style={card} aria-label="Debug console">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>{title('Debug console')}
+              <svg width="28" height="28" viewBox="0 0 28 28" aria-label="Agent pointer" role="img"><defs><linearGradient id="pod-pointer-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffffff" stopOpacity=".95"/><stop offset=".55" stopColor="#eaf3ff" stopOpacity=".72"/><stop offset="1" stopColor="#bfd9ff" stopOpacity=".58"/></linearGradient><filter id="pod-pointer-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="1.6"/></filter></defs><path d="M6 3 L22 14 L15 16 L18 23 L14.5 25 L11.5 18 L6 22 Z" fill="url(#pod-pointer-glass)" style={{ backdropFilter: 'blur(6px)' }} /><path d="M6 3 L22 14 L15 16 L18 23 L14.5 25 L11.5 18 L6 22 Z" fill="none" stroke="#4da3ff" strokeOpacity=".55" strokeWidth="3" filter="url(#pod-pointer-blur)" clipPath="inset(0 round 4px)" /></svg>
+            </div>
+            {body('Status, checks and recent tool outcomes. Typed text and secrets are never shown.')}
+            <pre style={{ margin: `${S.L}px 0 0`, padding: S.L, borderRadius: R.L, background: p.Base.Surface[1], color: p.Base.Content[2], fontFamily: shadeFonts.Data, fontSize: T.Body.S.fontSize, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 260, overflow: 'auto' }}>{(props.debugLog?.length ? props.debugLog : ['No debug events yet.']).join('\n')}</pre>
           </section>
           {props.settingsExtra}
         </>}

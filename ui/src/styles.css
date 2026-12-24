@@ -18,3 +18,5 @@ button { font-family: inherit; }
   outline-offset: var(--shade-outline-offset);
 }
 ::selection { background: var(--shade-base-surface-3); }
+
+* { -webkit-tap-highlight-color: transparent; }
