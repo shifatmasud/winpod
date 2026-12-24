@@ -172,10 +172,17 @@ export default function App() {
     }}
     checks={checks}
     setup={setup}
+    debug={{
+      diagnostics: status ? diagnostics : "Diagnostics unavailable until WinPod answers.",
+      copied: copied === 'diag',
+      onCopyDiagnostics: () => void copy('diag', diagnostics),
+      checkLabel: "Check Funnel",
+      onCheck: () => void checkFunnel(),
+    }}
     settingsExtra={<>
       <section aria-label="PC" style={sectionCard}>
         <h2 style={sectionTitle}>PC</h2>
-        <p style={sectionBody}>Update, repair and diagnostics run on this PC. Same screen here and in the app.</p>
+        <p style={sectionBody}>Update and repair run on this PC. Same screen here and in the app.</p>
         <div style={{ ...actionRow, marginTop: S.S }}>
           <Button variant="primary" size="M" label="Check for update"
             onClick={() => void act(() => runUpdate("check"), "Checked for updates.")} />
@@ -183,19 +190,12 @@ export default function App() {
             onClick={() => void act(() => runUpdate("repair"), "Repair done. Pairing and clients kept.")} />
           <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Roll back"
             onClick={() => void act(() => runUpdate("rollback"), "Rolling back. Pairing and clients kept.")} />
-          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Copy diagnostics"
-            onClick={() => void copy("diag", diagnostics)} />
         </div>
       </section>
       <section aria-label="Debug console" style={sectionCard}>
         <h2 style={sectionTitle}>Debug console</h2>
         <p style={sectionBody}>{paused ? "Paused" : tailscaleOnline ? "Live" : "Offline"} · v{status?.version ?? "—"} · Service {status ? "running" : "stopped"} · RPC {status ? "listening" : "off"} · Control {lastOutcome ?? "unknown"}</p>
-        <pre aria-label="Diagnostics log" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: p.Base.Surface[1], color: p.Base.Content[1], borderRadius: R.L, padding: S.L, fontFamily: shadeFonts.Data, fontSize: T.Body.S.fontSize, lineHeight: T.Body.M.lineHeight, maxHeight: S['13XL'] + S['3XL'], overflow: 'auto', margin: 0, ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) }}>{status ? diagnostics : "Diagnostics unavailable until WinPod answers."}</pre>
         <div style={{ ...actionRow, marginTop: S.L }}>
-          <Button variant="primary" size="M" label={copied === 'diag' ? 'Copied' : 'Copy diagnostics'}
-            onClick={() => void copy('diag', diagnostics)} />
-          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Check Funnel"
-            onClick={() => void checkFunnel()} />
           <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Copy first prompt"
             onClick={() => void copy('prompt', `Connect to WinPod MCP at ${mcpUrl} and observe my PC.`)} />
         </div>
