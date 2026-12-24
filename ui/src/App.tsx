@@ -23,8 +23,9 @@ export default function App() {
     try { return localStorage.getItem("winpod.themeMode") === "light" ? "light" : "dark"; } catch { return "dark"; }
   });
   const [page, setPage] = useState(params.get("page") === "settings" ? "settings" : "home");
-  const mockSetup = params.get("mock") === "setup";
-  const [status, setStatus] = useState<WinPodStatus | null>(mockSetup ? ({ version: "0.1.0", paused: false, pairing_code: "482913", pairing: { locked_for_ms: 0 }, tailscale: { online: false }, mcp_url: "https://winpod.example.ts.net/mcp", clients: [], sentry: { configured: false }, last_actions: [{ ts: new Date().toISOString(), tool: "pc_snapshot", outcome: "ok", took_ms: 42 }] } as unknown as WinPodStatus) : null);
+  const mockSetup = params.get("mock") === "setup" || params.get("mock") === "connected";
+  const mockConnected = params.get("mock") === "connected";
+  const [status, setStatus] = useState<WinPodStatus | null>(mockSetup ? ({ version: "0.1.0", paused: false, pairing_code: "482913", pairing: { locked_for_ms: 0 }, tailscale: { online: mockConnected }, mcp_url: "https://winpod.example.ts.net/mcp", clients: mockConnected ? [{ client_id: "1", client_name: "Muse", created_at: new Date().toISOString(), scopes: ["pc:read", "pc:control"] }] : [], sentry: { configured: false }, last_actions: [{ ts: new Date().toISOString(), tool: "pc_snapshot", outcome: "ok", took_ms: 42 }] } as unknown as WinPodStatus) : null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState("");
@@ -83,8 +84,8 @@ export default function App() {
     name="WinPod"
     icon={<img src={mode === 'dark' ? podIconDark : podIconLight} alt="" width={shadeTokens.Space.XL + shadeTokens.Space.XS} height={shadeTokens.Space.XL + shadeTokens.Space.XS} style={{borderRadius:shadeTokens.Radius.M,display:'block'}} />}
     mode={mode} onToggleMode={() => setMode(mode === "dark" ? "light" : "dark")}
-    page={page} onPage={setPage} paused={paused} notice={notice || loadError || undefined}
-    pauseBody={!status ? "Asking WinPod how it's doing…" : paused
+    page={page} onPage={setPage} paused={paused} offline={!!status && !tailscaleOnline} notice={notice || loadError || undefined}
+    pauseBody={!status ? "Asking WinPod how it's doing…" : !tailscaleOnline ? "Tailscale is offline. Start Tailscale so agents can reach this PC." : paused
       ? "Remote access and webhooks are off until you resume."
       : "Remote access and webhooks are on. Agents can use this PC within granted scopes."}
     onPauseToggle={() => void act(() => setPaused(!paused), paused ? "Resumed. Agents can connect again." : "Paused. All agent calls are refused.")}

@@ -29,6 +29,7 @@ export type PodShellProps = {
   page: string; // 'home' | 'settings'
   onPage: (page: string) => void;
   paused: boolean;
+  offline?: boolean;
   pauseBody: string;
   onPauseToggle: () => void;
   alert?: { text: string; actionLabel: string; onAction: () => void };
@@ -137,18 +138,18 @@ export default function PodShell(props: PodShellProps) {
               </div>)}
             </div>
           </section>}
-          <section style={banner(paused ? 'warning' : 'success')} aria-label="Status">
+          <section style={banner(paused || props.offline ? 'warning' : 'success')} aria-label="Status">
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: S.S, flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
-                <span aria-hidden="true" style={{ flex: 'none', width: S.S, height: S.S, borderRadius: R.Full, background: paused ? p.Warning.Content[1] : p.Success.Content[1] }} />
-                <span style={{ color: paused ? p.Warning.Content[1] : p.Success.Content[1], fontSize: T.Title.M.fontSize, fontWeight: T.Title.M.fontWeight }}>{paused ? 'Paused' : 'Live'}</span>
+                <span aria-hidden="true" style={{ flex: 'none', width: S.S, height: S.S, borderRadius: R.Full, background: paused || props.offline ? p.Warning.Content[1] : p.Success.Content[1] }} />
+                <span style={{ color: paused || props.offline ? p.Warning.Content[1] : p.Success.Content[1], fontSize: T.Title.M.fontSize, fontWeight: T.Title.M.fontWeight }}>{paused ? 'Paused' : props.offline ? 'Offline' : 'Live'}</span>
               </div>
               {body(props.pauseBody)}
             </div>
             <div style={{ flex: 'none' }}><Button variant="primary" size="L" label={paused ? 'Resume' : 'Pause'} onClick={props.onPauseToggle} /></div>
           </section>
 
-          {props.alert && <section style={banner('warning')} aria-label="Needs attention">
+          {props.alert && !(props.setup && props.setup.steps.some(c => !c.ok)) && <section style={banner('warning')} aria-label="Needs attention">
             <span style={{ color: p.Warning.Content[1], fontSize: T.Body.L.fontSize }}>{props.alert.text}</span>
             <div style={{ flex: 'none' }}><Button variant="secondary" size="L" label={props.alert.actionLabel} onClick={props.alert.onAction} /></div>
           </section>}
@@ -224,7 +225,7 @@ export default function PodShell(props: PodShellProps) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <Input style={{ boxSizing: 'border-box' }} ariaLabel={props.network.hostnameLabel} value={props.network.hostname} onChange={e => props.network.onHostname(e.target.value)} />
               </div>
-              <div style={{ flex: 'none' }}><Button variant="secondary" size="L" label="Save & Restart" onClick={props.network.onSaveHostname} /></div>
+              <div style={{ flex: 'none' }}><Button variant="primary" size="M" label="Save & Restart" onClick={props.network.onSaveHostname} /></div>
             </div>
           </section>
 
