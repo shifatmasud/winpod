@@ -2,7 +2,7 @@ package main
 
 // mcpInstructions is sent once at initialize; keep it within 150 words.
 const mcpInstructions = "WinPod drives a real Windows PC. " +
-	"There is no accessibility tree: see the screen with pc_screenshot, then act with pc_click x/y in screen pixels (the screenshot reports screen_width/height and image_width/height, so scale image points back to screen pixels). " +
+	"See the screen with pc_screenshot or pc_ui_tree, then act with pc_click x/y in screen pixels (the screenshot reports screen_width/height and image_width/height, so scale image points back to screen pixels). " +
 	"Control tools return `outcome`: `sent` (delivered once), `not_sent` (rejected before delivery; fix the `error_code`/`hint`, then retry) or `unknown` (may have been delivered: check pc_screenshot or pc_status.last_actions first, never blindly resend). " +
 	"pc_type types at the current focus and does not replace existing text; select or clear the field first (pc_click, pc_key ctrl+a). " +
 	"Use pc_wait and pc_list_windows instead of polling screenshots. " +
@@ -119,7 +119,7 @@ var mcpTools = []map[string]any{
 	},
 	{
 		"name":        "pc_screenshot",
-		"description": "JPEG of the primary display. This is how you see the screen: there is no accessibility tree. The result reports screen_width/height and image_width/height; pc_click x/y are screen pixels, so scale a point seen in the image by screen/image size. Refused while the PC is locked or the WinPod console is in the foreground.",
+		"description": "JPEG of the primary display. This is how you see the screen; pc_ui_tree gives exact control bounds. The result reports screen_width/height and image_width/height; pc_click x/y are screen pixels, so scale a point seen in the image by screen/image size. Refused while the PC is locked or the WinPod console is in the foreground.",
 		"inputSchema": schema(nil, map[string]any{
 			"max_width": prop("integer", "Max width in pixels (default 1280, 320-1920)."),
 			"quality":   prop("integer", "JPEG quality 30-95 (default 75)."),
