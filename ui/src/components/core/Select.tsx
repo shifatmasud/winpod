@@ -22,7 +22,8 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
 import { playSound } from '../../services/soundService';
-import { shadeEase, shadeStateLayerTransition, shadeTokens } from '../../theme';
+import { shadeEase, shadeTokens } from '../../theme';
+import { STATE_LAYER_GROW_TRANSITION, STATE_LAYER_SHRINK_TRANSITION } from './sub-components/StateLayer';
 
 /**
  * SHADE DSL ARCHITECTURE
@@ -349,7 +350,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
                       width: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 4), Math.max(0, pillRect.height - 4)) * 2,
                       height: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 4), Math.max(0, pillRect.height - 4)) * 2,
                     }}
-                    transition={hoveredIdx === -1 ? shadeStateLayerTransition.Shrink : shadeStateLayerTransition.Grow}
+                    transition={hoveredIdx === -1 ? STATE_LAYER_SHRINK_TRANSITION : STATE_LAYER_GROW_TRANSITION}
                     style={{
                       position: 'absolute', left: circleX, top: circleY,
                       x: '-50%', y: '-50%', borderRadius: '50%',
@@ -438,7 +439,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
                       width: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 8), Math.max(0, pillRect.height - 4)) * 2,
                       height: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 8), Math.max(0, pillRect.height - 4)) * 2,
                     }}
-                    transition={hoveredIdx === -1 ? shadeStateLayerTransition.Shrink : shadeStateLayerTransition.Grow}
+                    transition={hoveredIdx === -1 ? STATE_LAYER_SHRINK_TRANSITION : STATE_LAYER_GROW_TRANSITION}
                     style={{
                       position: 'absolute', left: circleX, top: circleY,
                       x: '-50%', y: '-50%', borderRadius: '50%',

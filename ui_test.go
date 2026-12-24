@@ -330,3 +330,22 @@ func TestUIStaticAndRealLoopbackServer(t *testing.T) {
 		t.Errorf("real loopback status: %d", resp.StatusCode)
 	}
 }
+
+// Debug console "Clear activity" (DroidPod parity) empties last_actions.
+func TestUIClearActivity(t *testing.T) {
+	app := newUITestApp(t)
+	h := newUIHandler(app, testUIToken)
+	if got := len(app.lastActionsSnapshot()); got != 1 {
+		t.Fatalf("seeded last_actions = %d, want 1", got)
+	}
+	rec := uiRequest(t, h, http.MethodPost, "/api/clear-activity", "{}", testUIToken)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("clear-activity status = %d, body %s", rec.Code, rec.Body)
+	}
+	if got := len(app.lastActionsSnapshot()); got != 0 {
+		t.Fatalf("last_actions after clear = %d, want 0", got)
+	}
+	if rec := uiRequest(t, h, http.MethodGet, "/api/clear-activity", "", testUIToken); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET clear-activity status = %d, want 405", rec.Code)
+	}
+}

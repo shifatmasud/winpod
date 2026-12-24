@@ -10,6 +10,10 @@
  *   (standing rule: no CSS borders, Theme.tsx custom ones only).
  * - Optional `layoutId` prop (default upstream "segmented-tab-active") so
  *   multiple groups on one page never share one sliding pill.
+ * - Optional `nested` prop: when the tab sits inside a Surface[2] card,
+ *   the track steps one Shade surface level deeper (Surface[3]) so the
+ *   container stays visible in light mode; active pill stays Surface[1].
+ *   Tokens only, no hardcoded colors.
  * - type="button", aria-pressed, keyboard activation (click detail 0), and
  *   Height.M (44px) touch height; upstream geometry/motion/sound unchanged.
  */
@@ -17,6 +21,7 @@ import React, { useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
 import { playSound } from '../../services/soundService';
+import { STATE_LAYER_GROW_TRANSITION } from './sub-components/StateLayer';
 
 interface SegmentedTabProps {
   tabs: { id: string; title: string; icon?: React.ReactNode }[];
@@ -24,9 +29,10 @@ interface SegmentedTabProps {
   onTabClick: (id: string) => void;
   layoutId?: string;
   ariaLabel?: string;
+  nested?: boolean;
 }
 
-const SegmentedTab: React.FC<SegmentedTabProps> = ({ tabs, activeTab, onTabClick, layoutId = "segmented-tab-active", ariaLabel }) => {
+const SegmentedTab: React.FC<SegmentedTabProps> = ({ tabs, activeTab, onTabClick, layoutId = "segmented-tab-active", ariaLabel, nested = false }) => {
   const { theme } = useTheme();
   const scrubbingRef = useRef(false);
   // Columns touch scrub: drag across columns, active pill follows;
@@ -48,9 +54,9 @@ const SegmentedTab: React.FC<SegmentedTabProps> = ({ tabs, activeTab, onTabClick
       display: 'flex',
       width: '100%',
       padding: theme.space['Space.2XS'],
-      backgroundColor: theme.Color.Base.Surface[2],
+      backgroundColor: nested ? theme.Color.Base.Surface[3] : theme.Color.Base.Surface[2],
       borderRadius: theme.radius['Radius.M'],
-      ...theme.border.getBorder1px(theme.Color.Base.Surface[3]),
+      ...theme.border.getBorder1px(nested ? theme.Color.Base.Surface[2] : theme.Color.Base.Surface[3]),
       position: 'relative',
       gap: theme.space['Space.2XS'],
       boxSizing: 'border-box',
@@ -90,7 +96,7 @@ const SegmentedTab: React.FC<SegmentedTabProps> = ({ tabs, activeTab, onTabClick
               position: 'relative',
               zIndex: 1,
               ...theme.Type.Readable.Label.S,
-              transition: `color ${theme.time['Time.2x']} ease`,
+              transition: `color ${theme.time['Time.3x']} ease-out`,
               outline: 'none',
               whiteSpace: 'nowrap',
             }}
@@ -107,11 +113,7 @@ const SegmentedTab: React.FC<SegmentedTabProps> = ({ tabs, activeTab, onTabClick
                   boxShadow: `${theme.effects['Effect.Shadow.Drop.1']}, ${theme.border.getBorder1px(theme.Color.Base.Surface[3]).boxShadow}`,
                   zIndex: -1,
                 }}
-                transition={{
-                  type: "spring",
-                  stiffness: 400,
-                  damping: 30
-                }}
+                transition={STATE_LAYER_GROW_TRANSITION}
               />
             )}
             <span style={{ display: 'flex', alignItems: 'center', gap: theme.space['Space.S'], opacity: isActive ? 1 : 0.7 }}>

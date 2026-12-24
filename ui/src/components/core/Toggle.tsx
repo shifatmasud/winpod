@@ -30,14 +30,18 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
 
   const activeColor = theme.Color.Base.Content[1];
 
-  const motionX = useMotionValue(isOn ? 16 : 0);
+  // Thumb travel = exact Space.L token (track Space.3XL - thumb Space.L
+     // - Space.XS padding each side); never a raw spacing number.
+  const travel = Number.parseInt(theme.space['Space.L'], 10);
+  const motionX = useMotionValue(isOn ? travel : 0);
   const springX = useSpring(motionX, { stiffness: 220, damping: 22, mass: 1 });
 
   useEffect(() => {
-    motionX.set(isOn ? 16 : 0);
-  }, [isOn, motionX]);
+    motionX.set(isOn ? travel : 0);
+  }, [isOn, motionX, travel]);
 
-  const scaleX = useTransform(springX, [0, 8, 16], [1, 1.75, 1]);
+  const clampedX = useTransform(springX, v => Math.min(travel, Math.max(0, v)));
+  const scaleX = useTransform(clampedX, [0, travel / 2, travel], [1, 1.75, 1]);
 
   const trackStyle: React.CSSProperties = {
     width: theme.space['Space.3XL'],
@@ -58,7 +62,7 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
   const thumbStyle: React.CSSProperties = {
     width: theme.space['Space.L'],
     height: theme.space['Space.L'],
-    borderRadius: '50%',
+    borderRadius: theme.radius['Radius.Full'],
     backgroundColor: theme.Color.Base.Surface[1],
     boxShadow: theme.effects['Effect.Shadow.Drop.1'],
     position: 'relative',
@@ -113,7 +117,7 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
         transition={{ type: 'spring', stiffness: 220, damping: 22 }}
         style={{
           ...thumbStyle,
-          x: springX,
+          x: clampedX,
           scaleX,
           originX: 0.5,
           originY: 0.5

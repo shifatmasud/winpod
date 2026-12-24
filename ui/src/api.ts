@@ -14,7 +14,7 @@
 export interface WinPodClient {
   client_id: string;
   client_name: string;
-  created_at: string;
+  created_at: number; // unix ms (Go uiClient.CreatedAt)
   scopes: string[];
 }
 
@@ -23,7 +23,7 @@ export interface WinPodAction {
   summary: string;
   outcome: string;
   took_ms: number;
-  ts: string;
+  ts: number; // unix ms (Go lastAction.TS)
 }
 
 export interface WinPodStatus {
@@ -143,11 +143,12 @@ export const revokeAll = () => post("/api/revoke-all");
 export const rotatePairing = () => post("/api/rotate");
 export const unlockPairing = () => post("/api/unlock");
 export const runUpdate = (action: UpdateAction) => post("/api/update", { action });
+export const clearActivity = () => post("/api/clear-activity");
 
 /* ------------------------------------------------------------------ mock */
 
-const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
-const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+const minutesAgo = (m: number) => Date.now() - m * 60_000;
+const daysAgo = (d: number) => Date.now() - d * 86_400_000;
 
 let mock: WinPodStatus = {
   version: "0.4.2",
@@ -250,6 +251,9 @@ async function mockRequest<T>(path: string, init?: RequestInit): Promise<ApiResu
       }
       return ok({ update: mock.update });
     }
+    case "/api/clear-activity":
+      mock = { ...mock, last_actions: [] };
+      return ok({ ok: true });
     default:
       return { ok: false, status: 404, data: null, error: "Unknown mock route." };
   }

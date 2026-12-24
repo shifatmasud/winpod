@@ -1,19 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Button from "./components/core/Button";
+import Toggle from "./components/core/Toggle";
 import PodShell from "./PodShell";
 import podIconDark from './assets/pod-icon-dark.png';
 import podIconLight from './assets/pod-icon-light.png';
 import { applyShadeTokens, diffusedBorderColor, getBorder1px, getShadePalette, shadeFonts, shadeTokens, type ShadeResolvedTheme } from "./theme";
-import { getStatus, revokeAll, revokeClient, rotatePairing, runUpdate, setPaused, unlockPairing, type ApiResult, type WinPodStatus } from "./api";
+import { clearActivity, getStatus, revokeAll, revokeClient, rotatePairing, runUpdate, setPaused, unlockPairing, type ApiResult, type WinPodStatus } from "./api";
 
-function relativeTime(iso: string): string {
-  const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  if (Number.isNaN(s)) return iso;
-  if (s < 45) return "just now";
-  const m = Math.round(s / 60); if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60); if (h < 24) return `${h} hr ago`;
-  const d = Math.round(h / 24); return d === 1 ? "yesterday" : `${d} days ago`;
-}
+/* WinPod owner UI — exact DroidPod (perfect standard) PodShell geometry,
+   copy and debug depth, with WinPod's real status/actions behind it.
+   Setup is a full first screen (never a card above Home) until every
+   check passes or the owner continues once Tailscale is live. */
 
 export default function App() {
   const params = new URLSearchParams(window.location.search);
@@ -25,7 +22,7 @@ export default function App() {
   const [page, setPage] = useState(params.get("page") === "settings" ? "settings" : "home");
   const mockSetup = params.get("mock") === "setup" || params.get("mock") === "connected";
   const mockConnected = params.get("mock") === "connected";
-  const [status, setStatus] = useState<WinPodStatus | null>(mockSetup ? ({ version: "0.1.0", paused: false, pairing_code: "482913", pairing: { locked_for_ms: 0 }, tailscale: { online: mockConnected }, mcp_url: "https://winpod.example.ts.net/mcp", clients: mockConnected ? [{ client_id: "1", client_name: "Muse", created_at: new Date().toISOString(), scopes: ["pc:read", "pc:control"] }] : [], sentry: { configured: false }, last_actions: [{ ts: new Date().toISOString(), tool: "pc_snapshot", outcome: "ok", took_ms: 42 }] } as unknown as WinPodStatus) : null);
+  const [status, setStatus] = useState<WinPodStatus | null>(mockSetup ? ({ version: "0.13.1", paused: false, pairing_code: "482913", pairing: { failures: 0, locked_for_ms: 0 }, tailscale: { online: mockConnected, backend_state: mockConnected ? "Running" : "Stopped", key_expired: false }, mcp_url: "https://winpod.example.ts.net/mcp", clients: mockConnected ? [{ client_id: "1", client_name: "Muse", created_at: Date.now() - 86_400_000, scopes: ["pc:read", "pc:control"] }] : [], client_count: mockConnected ? 1 : 0, token_count: mockConnected ? 1 : 0, registered_count: 1, update: null, sentry: { configured: false, state: "off", message: "" }, last_actions: [{ ts: Date.now() - 3_600_000, tool: "pc_snapshot", summary: "", outcome: "ok", took_ms: 42 }, { ts: Date.now() - 7_200_000, tool: "pc_click", summary: "", outcome: "ok", took_ms: 96 }] } as WinPodStatus) : null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState("");
@@ -37,7 +34,10 @@ export default function App() {
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
   const [webhookApps, setWebhookApps] = useState("");
+  const [setupDone, setSetupDone] = useState(() => { try { return localStorage.getItem("winpod.setupDone") === "1"; } catch { return false; } });
+  const [updateChecks, setUpdateChecks] = useState(() => { try { return localStorage.getItem("winpod.updateChecks") !== "0"; } catch { return true; } });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const updateChecked = useRef(false);
 
   const flash = useCallback((text: string) => {
     setNotice(text);
@@ -55,11 +55,18 @@ export default function App() {
     void refresh();
     const id = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 5000);
     return () => clearInterval(id);
-  }, [refresh]);
+  }, [refresh, mockSetup]);
   useEffect(() => {
     applyShadeTokens(document.documentElement, mode);
     try { localStorage.setItem("winpod.themeMode", mode); } catch { /* ignore */ }
   }, [mode]);
+  // Automatic update checks (Debug console toggle): one quiet check per
+  // open when on; result lands in status.update, never a surprise install.
+  useEffect(() => {
+    if (!updateChecks || mockSetup || updateChecked.current) return;
+    updateChecked.current = true;
+    void runUpdate("check").then(() => refresh());
+  }, [updateChecks, mockSetup, refresh]);
 
   const act = async (run: () => Promise<ApiResult>, okText: string) => {
     const res = await run();
@@ -71,26 +78,64 @@ export default function App() {
     try { await navigator.clipboard.writeText(text); setCopied(key); setTimeout(() => setCopied(""), 2000); }
     catch { flash("Couldn't copy. Select it and copy by hand."); }
   };
+  const checkFunnel = async () => {
+    const res = await refresh();
+    const online = !!(res.ok && res.data?.tailscale?.online);
+    flash(online ? `Funnel is live at ${res.data?.mcp_url ?? mcpUrl}.` : "Funnel is not reachable yet. Start Tailscale on this PC, then check again.");
+  };
 
   const paused = status?.paused ?? false;
   const locked = (status?.pairing.locked_for_ms ?? 0) > 0;
   const tailscaleOnline = !!status?.tailscale?.online;
   const p = getShadePalette(mode);
   const S = shadeTokens.Space, R = shadeTokens.Radius, T = shadeTokens.Type.Readable;
-  const card: React.CSSProperties = { background: p.Base.Surface[2], borderRadius: R.XL, padding: S.XL, ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) };
+  const sectionCard: React.CSSProperties = { background: p.Base.Surface[2], borderRadius: R.XL, padding: S.XL, boxSizing: 'border-box', minWidth: 0, ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) };
+  const sectionTitle: React.CSSProperties = { margin: 0, color: p.Base.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Title.M.fontSize, fontWeight: T.Title.M.fontWeight, lineHeight: T.Title.M.lineHeight };
+  const sectionBody: React.CSSProperties = { color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight, margin: `${S.S}px 0 ${S.L}px` };
+  const actionRow: React.CSSProperties = { display: 'flex', gap: S.S, flexWrap: 'wrap' };
+  const splitRow: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: S.S, padding: `${S.S}px 0` };
+  const rowLabel: React.CSSProperties = { color: p.Base.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight };
   const mcpUrl = status?.mcp_url ?? "—";
+  const pairingCode = status ? status.pairing_code.replace(/(\d{3})(\d{3})/, "$1 $2") : "··· ···";
+  const lastOutcome = status?.last_actions?.[status.last_actions.length - 1]?.outcome;
+  const diagnostics = [
+    `WinPod ${status?.version ?? "—"} · Windows`,
+    `UTC · ${new Date().toISOString().replace("T", " ").slice(0, 19)}`,
+    `Local · ${network === "tailnet" ? "Tailnet Only" : "Public Funnel"} · Paused ${paused ? "Yes" : "No"} · Service ${status ? "Yes" : "No"} · RPC ${status ? "Yes" : "No"}`,
+    `Tailscale · online ${tailscaleOnline ? "Yes" : "No"} · ${status?.tailscale?.backend_state ?? "unknown"}`,
+    `Clients ${status?.clients.length ?? 0} · Sentry ${status?.sentry.configured ? "Yes" : "No"} · update ${status?.update?.state ?? "unknown"}`,
+  ].join("\n");
 
-  return <PodShell maxWidth={960}
+  const checks = [
+    { label: "WinPod service", ok: !!status, detail: "Start WinPod on this PC, then check again.", actionLabel: "Check again", onAction: () => void refresh() },
+    { label: "Tailscale & Funnel", ok: tailscaleOnline, detail: "Start Tailscale so agents can reach this PC. Sign in if Tailscale asks.", actionLabel: "Check again", onAction: () => void checkFunnel(),
+      subProgress: status && !tailscaleOnline ? `Tailscale: ${status.tailscale?.backend_state ?? "offline"}…` : undefined },
+    { label: "Pair a client", ok: (status?.clients.length ?? 0) > 0, detail: "Enter this pairing code on the browser consent page when connecting a new client.",
+      extra: <div>
+        <div style={{ fontFamily: shadeFonts.Readable, fontSize: S['3XL'], lineHeight: `${S['5XL']}px`, fontWeight: T.Title.M.fontWeight, letterSpacing: S.S, color: p.Base.Content[1] }}>{pairingCode}</div>
+        <div style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, color: p.Base.Content[2], margin: `${S.S}px 0 ${S.L}px`, overflowWrap: 'anywhere' }}>{mcpUrl}</div>
+        <Button variant="primary" size="L" label={copied === "code" ? "Copied" : "Copy pairing code"} onClick={() => status && copy("code", status.pairing_code)} />
+      </div> },
+  ];
+  const doneCount = checks.filter(c => c.ok).length;
+  const setup = !setupDone && doneCount < checks.length ? {
+    intro: "Complete these steps once to turn this PC into a standalone MCP server.",
+    canSkip: tailscaleOnline,
+    onContinue: () => { setSetupDone(true); try { localStorage.setItem("winpod.setupDone", "1"); } catch { /* ignore */ } flash("Setup skipped. Finish it anytime in Settings."); },
+    tailnetHint: !tailscaleOnline && network !== "tailnet" ? { text: "Want private tailnet-only access instead of Public Funnel? Switch mode in Settings →", onClick: () => setPage("settings") } : undefined,
+  } : undefined;
+
+  return <PodShell
     name="WinPod"
-    icon={<img src={mode === 'dark' ? podIconDark : podIconLight} alt="" width={shadeTokens.Space.XL + shadeTokens.Space.XS} height={shadeTokens.Space.XL + shadeTokens.Space.XS} style={{borderRadius:shadeTokens.Radius.M,display:'block'}} />}
+    icon={<img src={mode === 'dark' ? podIconDark : podIconLight} alt="" width={shadeTokens.Space.XL + shadeTokens.Space.XS} height={shadeTokens.Space.XL + shadeTokens.Space.XS} style={{ borderRadius: shadeTokens.Radius.M - shadeTokens.Space['2XS'] / 2, display: 'block' }} />}
     mode={mode} onToggleMode={() => setMode(mode === "dark" ? "light" : "dark")}
     page={page} onPage={setPage} paused={paused} offline={!!status && !tailscaleOnline} notice={notice || loadError || undefined}
     pauseBody={!status ? "Asking WinPod how it's doing…" : !tailscaleOnline ? "Tailscale is offline. Start Tailscale so agents can reach this PC." : paused
       ? "Remote access and webhooks are off until you resume."
       : "Remote access and webhooks are on. Agents can use this PC within granted scopes."}
     onPauseToggle={() => void act(() => setPaused(!paused), paused ? "Resumed. Agents can connect again." : "Paused. All agent calls are refused.")}
-    alert={status && !tailscaleOnline ? { text: "Tailscale is offline.", actionLabel: "Fix", onAction: () => void refresh().then(() => flash("Checked again. Start Tailscale on this PC if it is still offline.")) } : undefined}
-    pairingCode={status ? status.pairing_code.replace(/(\d{3})(\d{3})/, "$1 $2") : "··· ···"}
+    alert={status && !tailscaleOnline ? { text: "Tailscale is offline.", actionLabel: "Fix", onAction: () => void checkFunnel() } : undefined}
+    pairingCode={pairingCode}
     pairingHelper={locked
       ? `Pairing is locked for about ${Math.max(1, Math.ceil((status?.pairing.locked_for_ms ?? 0) / 60000))} more min after wrong codes.`
       : "Enter this code on the browser consent page when connecting a new client."}
@@ -101,12 +146,12 @@ export default function App() {
       : void act(rotatePairing, "New pairing code ready.")}
     mcpUrl={mcpUrl} urlCopied={copied === "url"} onCopyUrl={() => copy("url", mcpUrl)}
     onShareUrl={async () => { try { await navigator.share({ title: "WinPod MCP", url: mcpUrl }); } catch { copy("url", mcpUrl); } }}
-    clients={(status?.clients ?? []).map(c => ({ id: c.client_id, name: c.client_name || "Unnamed client", meta: `Paired ${relativeTime(c.created_at)} · ${c.scopes.join(" · ")}` }))}
+    clients={(status?.clients ?? []).map(c => ({ id: c.client_id, name: c.client_name || "Unnamed client", meta: `Paired ${new Date(c.created_at).toLocaleString()}` }))}
     onRevoke={c => void act(() => revokeClient(c.id), `${c.name} revoked.`)}
     onRevokeAll={() => void act(revokeAll, "All clients revoked.")}
     guard={{ label: "Protect sensitive apps", body: "Blocks banking, 2FA authenticators, password managers, and wallets", on: guard, onToggle: () => setGuard(!guard) }}
     control={{ label: "Control indicator", body: "Shows a status label and a cursor that glides to each click while an agent is in control.", on: control, onToggle: () => setControl(!control) }}
-    screenshots={{ label: "Screenshots", body: "Nothing is captured until a screenshot is requested, and pausing or revoking access turns this off. Typed text is never recorded.", actionLabel: "Check capture", onAction: () => void act(() => runUpdate("repair"), "Health check done. Pairing and clients kept.") }}
+    screenshots={{ label: "Screenshots", body: "Nothing is captured until a screenshot is requested, and pausing or revoking access turns this off. Typed text is never recorded.", actionLabel: "Check capture", onAction: () => void refresh().then(res => flash(res.ok ? "Capture is ready. Nothing is captured until an agent asks." : "WinPod didn't answer. Start WinPod on this PC.")) }}
     network={{
       value: network,
       options: [{ id: "funnel", title: "Public Funnel" }, { id: "tailnet", title: "Tailnet Only" }],
@@ -125,35 +170,57 @@ export default function App() {
       onTest: () => flash(webhookUrl ? "Test notification sent." : "Add a URL first, then send a test."),
       note: webhookUrl ? "On. Agent events are pushed as they arrive." : "Off. Add a URL to push agent events as they arrive.",
     }}
-    setup={{ steps: [
-      { label: "WinPod service", ok: !!status, detail: "Start WinPod on this PC.", actionLabel: "Check again", onAction: () => void refresh() },
-      { label: "Tailscale & Funnel", ok: tailscaleOnline, detail: "Start Tailscale so agents can reach this PC.", actionLabel: "Check again", onAction: () => void refresh() },
-      { label: "Pair a client", ok: (status?.clients.length ?? 0) > 0, detail: "Enter the pairing code on the browser consent page." },
-    ] }}
-    debugLog={[`status: ${status ? "online" : "offline"}`, `paused: ${paused}`, `tailscale: ${tailscaleOnline ? "online" : "offline"}`, `clients: ${status?.clients.length ?? 0}`, ...(status?.last_actions ?? []).map(a => `${a.ts} ${a.tool} ${a.outcome} ${a.took_ms}ms`)]}
-    checks={[
-      { label: "MCP server", ok: !!status, detail: "WinPod did not answer. Start WinPod on this PC.", actionLabel: "Check again", onAction: () => void refresh() },
-      { label: "Tailscale & Funnel", ok: tailscaleOnline, detail: "Start Tailscale on this PC so agents can reach WinPod.", actionLabel: "Check again", onAction: () => void refresh() },
-      { label: "Sentry", ok: !!status?.sentry.configured, detail: "Sentry stays off unless SENTRY_DSN is set. No typed text, screen content, or secrets are sent.", actionLabel: "Check again", onAction: () => void refresh() },
-      { label: `Version ${status ? `v${status.version}` : "—"}`, ok: !!status },
-      { label: "Update", ok: true },
-    ]}
+    checks={checks}
+    setup={setup}
     settingsExtra={<>
-      <section style={card} aria-label="Recent activity">
-        <h2 style={{ margin: 0, fontSize: T.Title.M.fontSize }}>Recent activity</h2>
-        <p style={{ color: p.Base.Content[2], fontSize: T.Body.M.fontSize }}>Tool, outcome and timing only. Typed text is never recorded.</p>
-        {(status?.last_actions ?? []).length === 0 && <p style={{ color: p.Base.Content[2], fontSize: T.Body.M.fontSize }}>No tool calls yet.</p>}
-        {(status?.last_actions ?? []).map((a, i) => (
-          <div key={`${a.ts}-${i}`} style={{ display: "flex", justifyContent: "space-between", gap: S.L, padding: `${S.S}px 0` }}>
-            <span style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize }}>{a.tool}</span>
-            <span style={{ color: p.Base.Content[2], fontSize: T.Body.S.fontSize }}>{relativeTime(a.ts)}{a.took_ms > 0 ? ` · ${a.took_ms} ms` : ""} · {a.outcome}</span>
-          </div>
-        ))}
-        <div style={{ display: "flex", gap: S.M, flexWrap: "wrap", marginTop: S.L }}>
-          <Button variant="primary" size="L" label="Check update" onClick={() => void act(() => runUpdate("check"), "Checked for updates.")} />
-          <Button variant="secondary" size="L" label="Repair" onClick={() => void act(() => runUpdate("repair"), "Repair done. Pairing and clients kept.")} />
-          <Button variant="tertiary" size="L" label="Roll back" onClick={() => void act(() => runUpdate("rollback"), "Rolling back. Pairing and clients kept.")} />
+      <section aria-label="PC" style={sectionCard}>
+        <h2 style={sectionTitle}>PC</h2>
+        <p style={sectionBody}>Update, repair and diagnostics run on this PC. Same screen here and in the app.</p>
+        <div style={{ ...actionRow, marginTop: S.S }}>
+          <Button variant="primary" size="M" label="Check for update"
+            onClick={() => void act(() => runUpdate("check"), "Checked for updates.")} />
+          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Repair"
+            onClick={() => void act(() => runUpdate("repair"), "Repair done. Pairing and clients kept.")} />
+          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Roll back"
+            onClick={() => void act(() => runUpdate("rollback"), "Rolling back. Pairing and clients kept.")} />
+          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Copy diagnostics"
+            onClick={() => void copy("diag", diagnostics)} />
         </div>
+      </section>
+      <section aria-label="Debug console" style={sectionCard}>
+        <h2 style={sectionTitle}>Debug console</h2>
+        <p style={sectionBody}>{paused ? "Paused" : tailscaleOnline ? "Live" : "Offline"} · v{status?.version ?? "—"} · Service {status ? "running" : "stopped"} · RPC {status ? "listening" : "off"} · Control {lastOutcome ?? "unknown"}</p>
+        <pre aria-label="Diagnostics log" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: p.Base.Surface[1], color: p.Base.Content[1], borderRadius: R.L, padding: S.L, fontFamily: shadeFonts.Data, fontSize: T.Body.S.fontSize, lineHeight: T.Body.M.lineHeight, maxHeight: S['13XL'] + S['3XL'], overflow: 'auto', margin: 0, ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) }}>{status ? diagnostics : "Diagnostics unavailable until WinPod answers."}</pre>
+        <div style={{ ...actionRow, marginTop: S.L }}>
+          <Button variant="primary" size="M" label={copied === 'diag' ? 'Copied' : 'Copy diagnostics'}
+            onClick={() => void copy('diag', diagnostics)} />
+          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Check Funnel"
+            onClick={() => void checkFunnel()} />
+          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Copy first prompt"
+            onClick={() => void copy('prompt', `Connect to WinPod MCP at ${mcpUrl} and observe my PC.`)} />
+        </div>
+        <h3 style={{ ...sectionTitle, fontSize: T.Title.S.fontSize, lineHeight: T.Title.S.lineHeight, margin: `${S.L + S.XS}px 0 ${S.S}px` }}>Recent activity</h3>
+        {(status?.last_actions ?? []).slice(-30).reverse().map((a, i) => (
+          <p key={`${a.ts}-${i}`} style={{ color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.S.fontSize, lineHeight: T.Body.S.lineHeight, margin: `${S.XS}px 0` }}>
+            {new Date(a.ts).toLocaleString()} · call {a.tool} · {a.outcome}{a.took_ms > 0 ? ` · ${a.took_ms} ms` : ""}
+          </p>
+        ))}
+        {(status?.last_actions ?? []).length === 0 && <p style={{ color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.S.fontSize, lineHeight: T.Body.S.lineHeight, margin: `${S.XS}px 0` }}>No activity yet.</p>}
+        <div style={{ marginTop: S.L }}>
+          <Button variant="destructive" size="M" label="Clear activity"
+            onClick={() => { if (confirm('Clear recent activity?')) void act(clearActivity, 'Activity cleared.'); }} />
+        </div>
+        <div style={{ ...splitRow, paddingTop: S.L }}>
+          <span style={rowLabel}>Automatic update checks{status?.update?.latest && status.update.latest !== status.version ? ` · ${status.update.latest} available` : ''}</span>
+          <Toggle ariaLabel="Automatic update checks" isOn={updateChecks}
+            onToggle={() => { const next = !updateChecks; setUpdateChecks(next); try { localStorage.setItem("winpod.updateChecks", next ? "1" : "0"); } catch { /* ignore */ } flash(next ? "Automatic update checks on." : "Automatic update checks off."); }} />
+        </div>
+      </section>
+      <section aria-label="Reset pairing" style={sectionCard}>
+        <h2 style={sectionTitle}>Reset pairing</h2>
+        <p style={sectionBody}>Clears the pairing code and lock, keeps paired clients, then shows a fresh code. Use when pairing is stuck.</p>
+        <Button variant="destructive" size="M" label="Reset pairing"
+          onClick={() => { if (confirm('Reset pairing? Paired clients stay connected and a fresh code is shown.')) void act(async () => { const u = await unlockPairing(); return u.ok ? rotatePairing() : u; }, 'Pairing reset. Fresh code ready.'); }} />
       </section>
     </>}
   />;

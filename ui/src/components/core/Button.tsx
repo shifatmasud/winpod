@@ -23,7 +23,7 @@ import React from 'react';
 import { motion, type MotionValue, useMotionValue, useReducedMotion } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
 import { playSound } from '../../services/soundService';
-import StateLayer from './sub-components/StateLayer';
+import StateLayer, { STATE_LAYER_GROW_TRANSITION } from './sub-components/StateLayer';
 import RippleLayer from './sub-components/RippleLayer';
 import SuccessLayer from './sub-components/SuccessLayer';
 
@@ -275,7 +275,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
       if (!iconClass.includes('ph-bold')) {
         iconClass = `ph-bold ${iconClass}`;
       }
-      return <i className={iconClass} style={{ fontSize: `calc(${theme.Type.Readable.Label.L.fontSize} * 6 / 5)` }} />;
+      return <i className={iconClass} style={{ fontSize: theme.Type.Readable.Label.L.fontSize }} />;
     }
     return iconProp;
   };
@@ -312,7 +312,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
               ...(animate || {})
             }
       }
-      transition={reducedMotion ? { duration: 0 } : (transition || { type: 'spring', stiffness: 400, damping: 30 })}
+      transition={reducedMotion ? { duration: 0 } : (transition || STATE_LAYER_GROW_TRANSITION)}
       onClick={handleClick}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}

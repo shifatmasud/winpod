@@ -200,6 +200,15 @@ func (a *App) recordAction(tool, summary, outcome string, started time.Time) {
 	}
 }
 
+// clearLastActions empties the recent-activity log (owner Debug console
+// "Clear activity", DroidPod parity). Typed text is never stored, so
+// this only drops tool/outcome/timing rows.
+func (a *App) clearLastActions() {
+	a.lastMu.Lock()
+	defer a.lastMu.Unlock()
+	a.lastActions = nil
+}
+
 func (a *App) lastActionsSnapshot() []lastAction {
 	a.lastMu.Lock()
 	defer a.lastMu.Unlock()

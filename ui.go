@@ -274,6 +274,12 @@ func (h *uiHandler) serveAPI(w http.ResponseWriter, r *http.Request) {
 		writeUIJSON(w, http.StatusOK, map[string]any{
 			"ok": true, "cleared": h.app.unlockPairing(),
 		})
+	case "/api/clear-activity":
+		if !decodeUIPost(w, r, nil) {
+			return
+		}
+		h.app.clearLastActions()
+		writeUIJSON(w, http.StatusOK, map[string]any{"ok": true})
 	case "/api/update":
 		if r.Method != http.MethodPost {
 			methodNotAllowed(w)

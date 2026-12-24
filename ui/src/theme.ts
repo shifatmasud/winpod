@@ -29,11 +29,6 @@ export const shadeEase = {
   Check: [0.16, 1, 0.3, 1],
 } as const;
 
-/** Glass agent-pointer sampled palette (debug console, both pods). */
-export const glassPointerColors = {
-  Highlight: "#ffffff", Mid: "#eaf3ff", Low: "#bfd9ff", Stroke: "#4da3ff",
-} as const;
-
 export const shadeFonts = {
   Readable: "'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
   Display: "'Bebas Neue', 'Inter', system-ui, sans-serif",
@@ -113,10 +108,11 @@ export const shadeLightColors = {
   Active: { Surface: { 1: "#F3E5F5" }, Content: { 1: "#6A1B9A" } },
 } as const;
 
-/** Exact darkThemeColors from shifatmasud/Shade-DS/blob/main/Theme.tsx */
+/** Shade-DS darkThemeColors; page Surface 1 = pod app-icon dark bg (#0A0C0F) */
+export const podIconDarkBg = "#0A0C0F";
 export const shadeDarkColors = {
   Base: {
-    Surface: { 1: "#121212", 2: "#1E1E1E", 3: "#333333" },
+    Surface: { 1: podIconDarkBg, 2: "#1E1E1E", 3: "#333333" },
     Content: { 1: "#E0E0E0", 2: "#AAAAAA", 3: "#777777" },
   },
   Accent: {
@@ -205,17 +201,16 @@ export const diffusedBorderColor = (
   opacity: number = shadeSharedTokens.Opacity.Subtle,
 ): string => hexToRgba(hex, opacity);
 
+/** Status-banner border strength: exact preserved pod value, token-owned
+ *  here so shells never inline a raw opacity (design-system lint). */
+export const diffusedBorderStrongOpacity = 0.35;
+
 /** Default dark export (preserves backward compatibility across Starfall). */
 export const shadeTokens = {
   ...shadeDarkColors,
   ...shadeSharedTokens,
 } as const;
 
-/** StateLayer hover: 300ms (Time 3x) ease-out grow, ease-in shrink — one shared token for Button, rows and Select. */
-export const shadeStateLayerTransition = {
-  Grow: { duration: shadeTokens.Time["3x"] / 1000, ease: shadeEase.Out },
-  Shrink: { duration: shadeTokens.Time["3x"] / 1000, ease: shadeEase.In },
-} as const;
 
 export const getShadePalette = (resolved: ShadeResolvedTheme) =>
   resolved === "light" ? shadeLightColors : shadeDarkColors;

@@ -6,6 +6,7 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { motion, AnimatePresence, useReducedMotion, type MotionValue } from 'framer-motion';
 import { useHost, useHostEvents, useHostRect } from '../../../hooks/useHost';
+import { shadeTokens } from '../../../theme';
 
 const FORCED_SPRING = { type: 'spring', stiffness: 600, damping: 34 } as const;
 
@@ -96,20 +97,25 @@ export default function RippleLayer({
         {ripples.map((ripple) => (
           <motion.div
             key={ripple.id}
-            initial={{ width: 0, height: 0, borderWidth: 0 }}
+            // Ring painted with the Shade-DS custom-border technique
+            // (inset box-shadow), never a plain CSS border. Peak ring
+            // thickness is the exact Space.8XL token.
+            initial={{ width: 0, height: 0, boxShadow: `inset 0 0 0 0 ${typeof color === 'string' ? color : color.get()}` }}
             animate={{
               width: maxDiameter,
               height: maxDiameter,
-              borderWidth: [0, 80, 0],
+              boxShadow: [
+                `inset 0 0 0 0 ${typeof color === 'string' ? color : color.get()}`,
+                `inset 0 0 0 ${shadeTokens.Space['8XL']}px ${typeof color === 'string' ? color : color.get()}`,
+                `inset 0 0 0 0 ${typeof color === 'string' ? color : color.get()}`,
+              ],
             }}
             style={{
               position: 'absolute',
               top: ripple.y,
               left: ripple.x,
-              borderRadius: '50%',
+              borderRadius: shadeTokens.Radius.Full,
               transform: 'translate(-50%, -50%)',
-              borderColor: color as any,
-              borderStyle: 'solid',
               opacity,
             }}
             transition={effectiveTransition}

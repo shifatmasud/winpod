@@ -4,9 +4,10 @@
  * for every hover" + "Hover pill free bg layer moves smooth, not
  * per-row retrigger" + "Same state layer grows shrinks").
  * Exactly one layer per container: it never remounts per row, so
- * moving row to row springs the same layer (Select pill spring
- * 500/38) instead of fading a new one in. Enter grows it, leave
- * shrinks it — same layer, Time.3x = 300ms both ways.
+ * moving row to row moves the same layer instead of fading a new
+ * one in. Enter grows it (ease-out), leave shrinks it (ease-in),
+ * row-to-row move is ease-out — same layer, Time.3x = 300ms each,
+ * reusing the exact Button StateLayer transitions.
  * Look/motion = exact Button StateLayer (Shifat 2026-12-23): a
  * circle grows from the pointer to hypot(w,h)*2 and shrinks back
  * to the pointer, Content 1 at constant Opacity.Hover. No fade,
@@ -18,7 +19,8 @@
 import React, { createContext, useContext, useRef, useState } from 'react';
 import { motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
-import { shadeStateLayerTransition, shadeTokens } from '../../theme';
+import { shadeTokens } from '../../theme';
+import { STATE_LAYER_GROW_TRANSITION, STATE_LAYER_SHRINK_TRANSITION } from './sub-components/StateLayer';
 import { beginScrub, moveScrub, endScrubSuppressesClick, suppressNextClick, type ScrubState } from '../../touch-scrub';
 
 interface HoverPillRowsProps {
@@ -34,9 +36,6 @@ interface HoverPillRowsProps {
 
 interface Rect { top: number; left: number; width: number; height: number; radius: string }
 
-const MOVE = { type: 'spring', stiffness: 500, damping: 38 } as const;
-const GROW = shadeStateLayerTransition.Grow;
-const SHRINK = shadeStateLayerTransition.Shrink;
 
 interface HoverLayer {
   handlers: Record<string, (e: never) => void>;
@@ -44,7 +43,7 @@ interface HoverLayer {
 }
 
 // One shared layer for grouped lists (Settings): nested HoverPillRows
-// delegate to the group, so the same StateLayer springs group to group
+// delegate to the group, so the same StateLayer moves group to group
 // instead of dying and retriggering at every group boundary.
 const HoverLayerContext = createContext<HoverLayer | null>(null);
 
@@ -159,7 +158,8 @@ function useHoverLayer(pillRadius?: string | number): HoverLayer & { containerRe
         top: rect.top, left: rect.left, width: rect.width, height: rect.height,
       }}
       transition={reducedMotion ? { duration: 0 } : {
-        top: MOVE, left: MOVE, width: MOVE, height: MOVE,
+        top: STATE_LAYER_GROW_TRANSITION, left: STATE_LAYER_GROW_TRANSITION,
+        width: STATE_LAYER_GROW_TRANSITION, height: STATE_LAYER_GROW_TRANSITION,
       }}
       style={{
         position: 'absolute', zIndex: 0, pointerEvents: 'none',
@@ -174,10 +174,10 @@ function useHoverLayer(pillRadius?: string | number): HoverLayer & { containerRe
           width: visible ? Math.hypot(rect.width, rect.height) * 2 : 0,
           height: visible ? Math.hypot(rect.width, rect.height) * 2 : 0,
         }}
-        transition={reducedMotion ? { duration: 0 } : (visible ? GROW : SHRINK)}
+        transition={reducedMotion ? { duration: 0 } : (visible ? STATE_LAYER_GROW_TRANSITION : STATE_LAYER_SHRINK_TRANSITION)}
         style={{
           position: 'absolute', left: circleX, top: circleY,
-          x: '-50%', y: '-50%', borderRadius: '50%',
+          x: '-50%', y: '-50%', borderRadius: shadeTokens.Radius.Full,
           pointerEvents: 'none',
           backgroundColor: theme.Color.Base.Content[1],
           opacity: shadeTokens.Opacity.Hover,

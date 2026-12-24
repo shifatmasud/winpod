@@ -38,7 +38,7 @@ const Input: React.FC<InputProps> = ({ label, value, onChange, type = 'text', st
     height: theme.height['Height.M'],
     padding: `0 ${theme.space['Space.M']}`,
     borderRadius: theme.radius['Radius.S'],
-    /* Shade-DS getBorder1px custom border. */
+    /* Shade-DS custom 1px border (getBorder1px), never plain CSS border. */
     ...theme.border.getBorder1px(theme.Color.Base.Surface[3]),
     backgroundColor: theme.Color.Base.Surface[1],
     color: theme.Color.Base.Content[1],
