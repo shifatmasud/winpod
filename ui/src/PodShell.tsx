@@ -12,9 +12,10 @@ import { diffusedBorderColor, diffusedBorderStrongOpacity, getBorder1px, getBord
    Home: Paused/Live banner + Resume/Pause, alert banner + Fix,
    Pairing code Copy/New + MCP URL Copy/Share card,
    Access & Protection (clients Revoke All/Revoke, guard toggle,
-   control indicator toggle, screenshots row).
+   control indicator toggle, keep-awake toggle, screenshots row).
    Settings: Network segmented + hostname Save & Restart,
-   keep-screen card, notification webhook card, system checks card.
+   system checks card, notification webhook card, then device
+   extras, debug console, reset last.
    Shade-DS styling only. No bottom/footer text. */
 
 export type PodClient = { id: string; name: string; meta: string };
@@ -80,7 +81,7 @@ export type PodShellProps = {
 
 export default function PodShell(props: PodShellProps) {
   const { mode, page, paused } = props;
-  const [checksOpen, setChecksOpen] = useState(true);
+  const [checksChoice, setChecksChoice] = useState<boolean | null>(null);
   const [manualStep, setManualStep] = useState(-1);
   const p = getShadePalette(mode);
   const S = shadeTokens.Space, R = shadeTokens.Radius, T = shadeTokens.Type.Readable;
@@ -120,6 +121,9 @@ export default function PodShell(props: PodShellProps) {
     </div>
   );
   const ready = props.checks.filter(c => c.ok).length;
+  // Quiet when ready, expanded when action is needed; tap overrides.
+  const checksOpen = checksChoice ?? ready < props.checks.length;
+  const setChecksOpen = (v: boolean) => setChecksChoice(v);
 
   return (
     <main style={{ minHeight: '100dvh', background: p.Base.Surface[1], color: p.Base.Content[1], fontFamily: shadeFonts.Readable, padding: S.L, boxSizing: 'border-box' }}>
@@ -284,6 +288,8 @@ export default function PodShell(props: PodShellProps) {
             {divider}
             {toggleRow(props.control)}
             {divider}
+            {toggleRow(props.keepScreen)}
+            {divider}
             {screenshotsRow}
           </section>
           {props.homeExtra}
@@ -302,27 +308,6 @@ export default function PodShell(props: PodShellProps) {
               </div>
               <div style={{ flex: 'none' }}><Button variant="primary" size="M" label="Save & Restart" onClick={props.network.onSaveHostname} /></div>
             </div>
-          </section>
-
-          <section style={card} aria-label={props.keepScreen.label}>{toggleRow(props.keepScreen)}</section>
-
-          <section style={card} aria-label="Notification webhook">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
-              {title('Notification webhook')}{label(props.webhook.status)}
-            </div>
-            {body(props.webhook.body)}
-            {fieldLabel('Webhook URL')}
-            <Input style={{ boxSizing: 'border-box' }} ariaLabel="Webhook URL" value={props.webhook.url} placeholder="https://example.com/hook" onChange={e => props.webhook.onUrl(e.target.value)} />
-            {fieldLabel('Signing secret (optional)')}
-            <Input style={{ boxSizing: 'border-box' }} ariaLabel="Signing secret" type="password" value={props.webhook.secret} placeholder="Signs each delivery with HMAC-SHA256" onChange={e => props.webhook.onSecret(e.target.value)} />
-            {fieldLabel('Apps filter (optional)')}
-            <Input style={{ boxSizing: 'border-box' }} ariaLabel="Apps filter" value={props.webhook.apps} placeholder="com.whatsapp, com.kakao.talk" onChange={e => props.webhook.onApps(e.target.value)} />
-            <div style={{ marginTop: S.S }}>{body('Leave blank to send every app allowed by Sensitive App Guard.')}</div>
-            <div style={{ display: 'flex', gap: S.M, marginTop: S.L }}>
-              <div style={{ flex: 1 }}><Button variant="primary" size="L" style={{ width: '100%' }} label="Save" onClick={props.webhook.onSave} /></div>
-              <div style={{ flex: 1 }}><Button variant="outline" size="L" style={{ width: '100%' }} label="Send Test" onClick={props.webhook.onTest} /></div>
-            </div>
-            <div style={{ marginTop: S.M }}>{body(props.webhook.note)}</div>
           </section>
 
           <section style={card} aria-label="System checks">
@@ -351,6 +336,25 @@ export default function PodShell(props: PodShellProps) {
                 </div>
               ))}
             </div>}
+          </section>
+
+          <section style={card} aria-label="Notification webhook">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
+              {title('Notification webhook')}{label(props.webhook.status)}
+            </div>
+            {body(props.webhook.body)}
+            {fieldLabel('Webhook URL')}
+            <Input style={{ boxSizing: 'border-box' }} ariaLabel="Webhook URL" value={props.webhook.url} placeholder="https://example.com/hook" onChange={e => props.webhook.onUrl(e.target.value)} />
+            {fieldLabel('Signing secret (optional)')}
+            <Input style={{ boxSizing: 'border-box' }} ariaLabel="Signing secret" type="password" value={props.webhook.secret} placeholder="Signs each delivery with HMAC-SHA256" onChange={e => props.webhook.onSecret(e.target.value)} />
+            {fieldLabel('Apps filter (optional)')}
+            <Input style={{ boxSizing: 'border-box' }} ariaLabel="Apps filter" value={props.webhook.apps} placeholder="com.whatsapp, com.kakao.talk" onChange={e => props.webhook.onApps(e.target.value)} />
+            <div style={{ marginTop: S.S }}>{body('Leave blank to send every app allowed by Sensitive App Guard.')}</div>
+            <div style={{ display: 'flex', gap: S.M, marginTop: S.L }}>
+              <div style={{ flex: 1 }}><Button variant="primary" size="L" style={{ width: '100%' }} label="Save" onClick={props.webhook.onSave} /></div>
+              <div style={{ flex: 1 }}><Button variant="outline" size="L" style={{ width: '100%' }} label="Send Test" onClick={props.webhook.onTest} /></div>
+            </div>
+            <div style={{ marginTop: S.M }}>{body(props.webhook.note)}</div>
           </section>
           {props.settingsExtra}
         </> : null}
