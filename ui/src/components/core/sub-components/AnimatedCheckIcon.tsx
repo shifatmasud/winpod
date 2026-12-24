@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import React from 'react';
+import { shadeEase, shadeTokens } from '../../../theme';
 import { motion, useReducedMotion } from 'framer-motion';
 
 interface AnimatedCheckIconProps {
@@ -87,8 +88,8 @@ export const AnimatedCheckIcon: React.FC<AnimatedCheckIconProps> = ({
             y: 0,
             transition: {
               pathLength: { 
-                duration: 0.45, 
-                ease: [0.16, 1, 0.3, 1],
+                duration: (shadeTokens.Time["4x"] + shadeTokens.Time["1x"] / 2) / 1000, 
+                ease: shadeEase.Check,
                 delay: 0.05
               },
               scale: { 

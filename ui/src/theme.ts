@@ -21,6 +21,19 @@ export const shadeBaseUnits = {
   Time: 100,
 } as const;
 
+/** Shared motion eases (StateLayer grow = ease-out, shrink = ease-in). */
+export const shadeEase = {
+  Out: [0.22, 1, 0.36, 1],
+  In: [0.4, 0, 1, 1],
+  Menu: [0.23, 1, 0.32, 1],
+  Check: [0.16, 1, 0.3, 1],
+} as const;
+
+/** Glass agent-pointer sampled palette (debug console, both pods). */
+export const glassPointerColors = {
+  Highlight: "#ffffff", Mid: "#eaf3ff", Low: "#bfd9ff", Stroke: "#4da3ff",
+} as const;
+
 export const shadeFonts = {
   Readable: "'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
   Display: "'Bebas Neue', 'Inter', system-ui, sans-serif",
@@ -196,6 +209,12 @@ export const diffusedBorderColor = (
 export const shadeTokens = {
   ...shadeDarkColors,
   ...shadeSharedTokens,
+} as const;
+
+/** StateLayer hover: 300ms (Time 3x) ease-out grow, ease-in shrink — one shared token for Button, rows and Select. */
+export const shadeStateLayerTransition = {
+  Grow: { duration: shadeTokens.Time["3x"] / 1000, ease: shadeEase.Out },
+  Shrink: { duration: shadeTokens.Time["3x"] / 1000, ease: shadeEase.In },
 } as const;
 
 export const getShadePalette = (resolved: ShadeResolvedTheme) =>

@@ -22,6 +22,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
 import { playSound } from '../../services/soundService';
+import { shadeEase, shadeStateLayerTransition, shadeTokens } from '../../theme';
 
 /**
  * SHADE DSL ARCHITECTURE
@@ -219,7 +220,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
       const spaceBelow = rect ? window.innerHeight - rect.bottom - gap : 0;
       const spaceAbove = rect ? rect.top - gap : 0;
       const flipAbove = Boolean(rect) && spaceBelow < menuHeight && spaceAbove > spaceBelow;
-      const width = rect ? Math.min(Math.max(rect.width, isGrid ? 240 : 160), window.innerWidth - 16) : 'auto';
+      const width = rect ? Math.min(Math.max(rect.width, isGrid ? shadeTokens.Space['12XL'] + shadeTokens.Space['3XL'] : shadeTokens.Space['11XL'] + shadeTokens.Space.M), window.innerWidth - shadeTokens.Space.L) : 'auto';
       const left = rect && typeof width === 'number'
         ? Math.min(Math.max(rect.left, 8), Math.max(8, window.innerWidth - width - 8))
         : rect ? rect.left : 0;
@@ -230,13 +231,13 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
       width,
       backgroundColor: theme.Color.Base.Surface[1],
       border: 'none',
-      boxShadow: `0 0 1px 0px ${theme.Color.Base.Surface[3]}, inset 0 0 1px 0px ${theme.Color.Base.Surface[3]}, ${theme.effects['Effect.Shadow.Drop.2']}`,
+      boxShadow: `${theme.border.getBorder1px(theme.Color.Base.Surface[3]).boxShadow}, ${theme.effects['Effect.Shadow.Drop.2']}`,
       borderRadius: theme.radius['Radius.S'],
       zIndex: 1000,
       overflow: 'hidden',
       padding: 0, // Removed padding for flush highlight
       opacity: rect ? 1 : 0,
-      minWidth: isGrid ? '240px' : '160px',
+      minWidth: isGrid ? `${shadeTokens.Space['12XL'] + shadeTokens.Space['3XL']}px` : `${shadeTokens.Space['11XL'] + shadeTokens.Space.M}px`,
       };
     })(),
     option: (isSelected: boolean) => ({
@@ -256,7 +257,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
     gridContainer: {
       display: 'grid',
       gridTemplateColumns: 'repeat(4, 1fr)',
-      gap: '1px', // Minimal gap for flush look
+      gap: `${shadeTokens.Space['2XS'] / 2}px`, // Minimal gap for flush look
       padding: 0,
       position: 'relative' as const,
     },
@@ -270,7 +271,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
       borderRadius: 0, // Flush with grid
       cursor: 'pointer',
       color: isSelected ? theme.Color.Base.Content[1] : theme.Color.Base.Content[2],
-      fontSize: '20px',
+      fontSize: shadeTokens.Space.L + shadeTokens.Space.XS,
       zIndex: 1,
     }),
     floatingLabel: {
@@ -282,7 +283,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
       padding: `${theme.space['Space.2XS']} ${theme.space['Space.S']}`,
       borderRadius: theme.radius['Radius.S'],
       ...theme.Type.Expressive.Data,
-      fontSize: '10px',
+      fontSize: shadeTokens.Type.Readable.Label.S.fontSize - 1,
       textTransform: 'uppercase' as const,
       boxShadow: theme.effects['Effect.Shadow.Drop.2'],
       whiteSpace: 'nowrap' as const,
@@ -303,7 +304,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
       initial={{ opacity: 0, y: 8, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 4, scale: 0.98 }}
-      transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+      transition={{ duration: shadeTokens.Time['2x'] / 1000, ease: shadeEase.Menu }}
       onMouseMove={handleMouseMove}
       onTouchMove={handleTouchMove}
       onTouchEnd={() => {
@@ -320,7 +321,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
       onMouseLeave={handleMouseLeave}
       onPointerLeave={handleMouseLeave}
     >
-      <div ref={scrollRef} role="listbox" onScroll={handleListScroll} style={{ maxHeight: '240px', overflowY: 'auto', position: 'relative', touchAction: 'none' }}>
+      <div ref={scrollRef} role="listbox" onScroll={handleListScroll} style={{ maxHeight: shadeTokens.Space['12XL'] + shadeTokens.Space['3XL'], overflowY: 'auto', position: 'relative', touchAction: 'none' }}>
         {isGrid ? (
           <div style={styles.gridContainer}>
             {pillRect && (
@@ -348,7 +349,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
                       width: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 4), Math.max(0, pillRect.height - 4)) * 2,
                       height: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 4), Math.max(0, pillRect.height - 4)) * 2,
                     }}
-                    transition={{ duration: 0.3, ease: hoveredIdx === -1 ? [0.4, 0, 1, 1] : [0.22, 1, 0.36, 1] }}
+                    transition={hoveredIdx === -1 ? shadeStateLayerTransition.Shrink : shadeStateLayerTransition.Grow}
                     style={{
                       position: 'absolute', left: circleX, top: circleY,
                       x: '-50%', y: '-50%', borderRadius: '50%',
@@ -388,10 +389,10 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
                     layoutId={`select-active-dot-${instanceId}`}
                     style={{
                       position: 'absolute',
-                      bottom: '4px',
-                      left: 'calc(50% - 2px)',
-                      width: '4px',
-                      height: '4px',
+                      bottom: shadeTokens.Space.XS,
+                      left: `calc(50% - ${shadeTokens.Space['2XS']}px)`,
+                      width: shadeTokens.Space.XS,
+                      height: shadeTokens.Space.XS,
                       borderRadius: '50%',
                       backgroundColor: theme.Color.Base.Content[1],
                       zIndex: 2,
@@ -404,7 +405,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
                   {option.icon ? (
                     <i className={`ph-bold ${option.icon}`} />
                   ) : (
-                    <span style={{ fontSize: '14px' }}>{option.label.slice(0, 2)}</span>
+                    <span style={{ fontSize: shadeTokens.Type.Readable.Body.M.fontSize }}>{option.label.slice(0, 2)}</span>
                   )}
                 </span>
               </motion.div>
@@ -437,7 +438,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
                       width: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 8), Math.max(0, pillRect.height - 4)) * 2,
                       height: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 8), Math.max(0, pillRect.height - 4)) * 2,
                     }}
-                    transition={{ duration: 0.3, ease: hoveredIdx === -1 ? [0.4, 0, 1, 1] : [0.22, 1, 0.36, 1] }}
+                    transition={hoveredIdx === -1 ? shadeStateLayerTransition.Shrink : shadeStateLayerTransition.Grow}
                     style={{
                       position: 'absolute', left: circleX, top: circleY,
                       x: '-50%', y: '-50%', borderRadius: '50%',
@@ -583,7 +584,6 @@ const Select = <T extends string = string>({ label, value, onChange, options, st
     label: {
       ...theme.Type.Readable.Label.S,
       textTransform: 'uppercase' as const,
-      letterSpacing: '0.05em',
       marginBottom: theme.space['Space.XS'],
       color: theme.Color.Base.Content[2],
       opacity: theme.opacity['Opacity.High'],
@@ -604,7 +604,7 @@ const Select = <T extends string = string>({ label, value, onChange, options, st
       alignItems: 'center',
       outline: 'none',
       transition: `box-shadow ${theme.time['Time.2x']} ease, transform ${theme.time['Time.2x']} ease`,
-      fontWeight: 500,
+      fontWeight: shadeTokens.Type.Readable.Label.L.fontWeight,
       ...triggerStyle,
     }
   };
@@ -629,20 +629,20 @@ const Select = <T extends string = string>({ label, value, onChange, options, st
           playSound('tick');
           if (isOpen) handleClose(); else openMenu();
         }}
-        whileHover={{ boxShadow: `0 0 1px 0px ${theme.Color.Base.Content[2]}, inset 0 0 1px 0px ${theme.Color.Base.Content[2]}` }}
+        whileHover={{ boxShadow: theme.border.getBorder1px(theme.Color.Base.Content[2]).boxShadow }}
         whileTap={{ scale: 0.995 }}
         type="button"
       >
         <AnimatePresence mode="wait">
           <motion.div
             key={value}
-            initial={{ opacity: 0, scale: 0.9, filter: 'blur(4px)' }}
+            initial={{ opacity: 0, scale: 0.9, filter: `blur(${shadeTokens.Space.XS}px)` }}
             animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, scale: 0.9, filter: 'blur(4px)' }}
+            exit={{ opacity: 0, scale: 0.9, filter: `blur(${shadeTokens.Space.XS}px)` }}
             transition={{ type: 'spring', stiffness: 400, damping: 30 }}
             style={{ display: 'flex', alignItems: 'center', gap: theme.space['Space.S'], opacity: currentOption ? 1 : 0.5, minWidth: 0 }}
           >
-            {currentIcon && <i className={`ph-bold ${currentIcon}`} style={{ fontSize: '18px' }} />}
+            {currentIcon && <i className={`ph-bold ${currentIcon}`} style={{ fontSize: shadeTokens.Space.L + shadeTokens.Space['2XS'] }} />}
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{currentLabel}</span>
           </motion.div>
         </AnimatePresence>

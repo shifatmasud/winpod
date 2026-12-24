@@ -18,7 +18,7 @@
 import React, { createContext, useContext, useRef, useState } from 'react';
 import { motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
-import { shadeTokens } from '../../theme';
+import { shadeStateLayerTransition, shadeTokens } from '../../theme';
 import { beginScrub, moveScrub, endScrubSuppressesClick, suppressNextClick, type ScrubState } from '../../touch-scrub';
 
 interface HoverPillRowsProps {
@@ -35,8 +35,8 @@ interface HoverPillRowsProps {
 interface Rect { top: number; left: number; width: number; height: number; radius: string }
 
 const MOVE = { type: 'spring', stiffness: 500, damping: 38 } as const;
-const GROW = { duration: shadeTokens.Time["3x"] / 1000, ease: [0.22, 1, 0.36, 1] as const };
-const SHRINK = { duration: shadeTokens.Time["3x"] / 1000, ease: [0.4, 0, 1, 1] as const };
+const GROW = shadeStateLayerTransition.Grow;
+const SHRINK = shadeStateLayerTransition.Shrink;
 
 interface HoverLayer {
   handlers: Record<string, (e: never) => void>;

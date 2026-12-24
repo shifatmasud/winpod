@@ -6,18 +6,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion, type MotionValue } from 'framer-motion';
 import { useHost, useHostEvents, useHostRect } from '../../../hooks/useHost';
-import { shadeTokens } from '../../../theme';
+import { shadeStateLayerTransition } from '../../../theme';
 
 // Hover state layer (Shifat 2026-12-22): grow and shrink both exactly
 // 300ms — Shade-DS Theme.tsx Time["3x"] token, never a raw number.
-const STATE_GROW_TRANSITION = {
-  duration: shadeTokens.Time["3x"] / 1000,
-  ease: [0.22, 1, 0.36, 1] as const,
-};
-const STATE_SHRINK_TRANSITION = {
-  duration: shadeTokens.Time["3x"] / 1000,
-  ease: [0.4, 0, 1, 1] as const,
-};
+const STATE_GROW_TRANSITION = shadeStateLayerTransition.Grow;
+const STATE_SHRINK_TRANSITION = shadeStateLayerTransition.Shrink;
 const FORCED_SPRING = { type: 'spring', stiffness: 600, damping: 34 } as const;
 
 interface LayerInstance {

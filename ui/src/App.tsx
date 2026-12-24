@@ -3,7 +3,7 @@ import Button from "./components/core/Button";
 import PodShell from "./PodShell";
 import podIconDark from './assets/pod-icon-dark.png';
 import podIconLight from './assets/pod-icon-light.png';
-import { applyShadeTokens, diffusedBorderColor, getBorder1px, getShadePalette, shadeTokens, type ShadeResolvedTheme } from "./theme";
+import { applyShadeTokens, diffusedBorderColor, getBorder1px, getShadePalette, shadeFonts, shadeTokens, type ShadeResolvedTheme } from "./theme";
 import { getStatus, revokeAll, revokeClient, rotatePairing, runUpdate, setPaused, unlockPairing, type ApiResult, type WinPodStatus } from "./api";
 
 function relativeTime(iso: string): string {
@@ -81,7 +81,7 @@ export default function App() {
 
   return <PodShell maxWidth={960}
     name="WinPod"
-    icon={<img src={mode === 'dark' ? podIconDark : podIconLight} alt="" width={28} height={28} style={{borderRadius:7,display:'block'}} />}
+    icon={<img src={mode === 'dark' ? podIconDark : podIconLight} alt="" width={shadeTokens.Space.XL + shadeTokens.Space.XS} height={shadeTokens.Space.XL + shadeTokens.Space.XS} style={{borderRadius:shadeTokens.Radius.M,display:'block'}} />}
     mode={mode} onToggleMode={() => setMode(mode === "dark" ? "light" : "dark")}
     page={page} onPage={setPage} paused={paused} notice={notice || loadError || undefined}
     pauseBody={!status ? "Asking WinPod how it's doing…" : paused
@@ -144,7 +144,7 @@ export default function App() {
         {(status?.last_actions ?? []).length === 0 && <p style={{ color: p.Base.Content[2], fontSize: T.Body.M.fontSize }}>No tool calls yet.</p>}
         {(status?.last_actions ?? []).map((a, i) => (
           <div key={`${a.ts}-${i}`} style={{ display: "flex", justifyContent: "space-between", gap: S.L, padding: `${S.S}px 0` }}>
-            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: T.Body.M.fontSize }}>{a.tool}</span>
+            <span style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize }}>{a.tool}</span>
             <span style={{ color: p.Base.Content[2], fontSize: T.Body.S.fontSize }}>{relativeTime(a.ts)}{a.took_ms > 0 ? ` · ${a.took_ms} ms` : ""} · {a.outcome}</span>
           </div>
         ))}

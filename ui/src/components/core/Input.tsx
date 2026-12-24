@@ -52,7 +52,6 @@ const Input: React.FC<InputProps> = ({ label, value, onChange, type = 'text', st
       {label && (<label style={{ 
         ...theme.Type.Readable.Label.S, 
         textTransform: 'uppercase',
-        letterSpacing: '0.05em',
         display: 'block', 
         marginBottom: theme.space['Space.XS'], 
         color: theme.Color.Base.Content[2],
@@ -75,12 +74,12 @@ const Input: React.FC<InputProps> = ({ label, value, onChange, type = 'text', st
         onFocus={(e) => {
           playSound('press');
           /* SHADE DSL REWRITE: focus shadow update. To undo: revert back to customTarget.style.borderColor */
-          e.currentTarget.style.boxShadow = `0 0 1px 0px ${theme.Color.Base.Content[1]}, inset 0 0 1px 0px ${theme.Color.Base.Content[1]}`;
+          e.currentTarget.style.boxShadow = theme.border.getBorder1px(theme.Color.Base.Content[1]).boxShadow;
         }}
         onBlur={(e) => {
           playSound('release');
           /* SHADE DSL REWRITE: blur shadow reset. To undo: revert back to customTarget.style.borderColor */
-          e.currentTarget.style.boxShadow = `0 0 1px 0px ${theme.Color.Base.Surface[3]}, inset 0 0 1px 0px ${theme.Color.Base.Surface[3]}`;
+          e.currentTarget.style.boxShadow = theme.border.getBorder1px(theme.Color.Base.Surface[3]).boxShadow;
         }}
       />
     </div>

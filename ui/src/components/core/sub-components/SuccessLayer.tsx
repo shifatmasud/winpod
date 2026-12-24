@@ -2,6 +2,7 @@
  * Cloned from Shade-DS components/Core/sub-components/SuccessLayer.tsx, MIT, Shifat Masud
  */
 import React, { useRef, useState, useEffect } from 'react';
+import { shadeTokens } from '../../../theme';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useTheme } from './theme-shim';
 import { AnimatedCheckIcon } from './AnimatedCheckIcon';
@@ -148,9 +149,9 @@ export default function SuccessLayer({
             transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 220, damping: 26, mass: 0.9 }}
             style={{
               position: 'absolute',
-              inset: -1, // Overfill by 1px to prevent micro-gaps at button edges
-              width: 'calc(100% + 2px)',
-              height: 'calc(100% + 2px)',
+              inset: -shadeTokens.Space['2XS'] / 2, // Overfill by half of Space.2XS to prevent micro-gaps at button edges
+              width: `calc(100% + ${shadeTokens.Space['2XS']}px)`,
+              height: `calc(100% + ${shadeTokens.Space['2XS']}px)`,
               backgroundColor: resolvedColor,
               display: 'flex',
               alignItems: 'center',

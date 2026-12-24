@@ -47,3 +47,22 @@ jobs:
         with:
           name: coverage-linux
           path: coverage.out
+
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Shade-DS design-system lint (seeded-violation self-test + lint)
+        working-directory: ui
+        run: npm run lint:ds
+      - name: Build UI
+        working-directory: ui
+        run: |
+          npm ci
+          npm run build
