@@ -89,7 +89,7 @@ func TestDeviceFlow(t *testing.T) {
 		t.Fatal("manual entry missing")
 	}
 	page := verifyDevice(t, s, form, false, 200)
-	if strings.Contains(page, poll.Get("device_code")) || !strings.Contains(page, form.Get("user_code")) || !strings.Contains(page, scopeRead) || strings.Contains(page, scopeControl) {
+	if strings.Contains(page, poll.Get("device_code")) || !strings.Contains(page, form.Get("user_code")) || !strings.Contains(page, scopeFull) {
 		t.Fatal("incorrect consent page")
 	}
 	clock.t = clock.t.Add(deviceInterval)

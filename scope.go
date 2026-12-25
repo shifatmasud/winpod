@@ -181,16 +181,13 @@ func scopeSummary(scope string) string {
 // resolveGrantedScope applies the owner's consent choice: the owner may
 // narrow any request to read-only, keep the requested scope by choosing it
 // explicitly, and can never widen beyond what was requested. No choice
-// (legacy form, missing field) defaults to read-only when the request goes
-// beyond reading, so control always needs an active owner pick.
+// (legacy form, missing field) keeps the requested scope: default is
+// read+write full access like DroidPod, owner narrows by picking read-only.
 func resolveGrantedScope(requested, chosen string) (string, bool) {
 	req := normalizeScope(requested)
 	chosen = strings.TrimSpace(chosen)
 	if chosen == "" {
-		if req == scopeRead || req == scopeScreen {
-			return req, true
-		}
-		return scopeRead, true
+		return req, true
 	}
 	if chosen == scopeRead {
 		return scopeRead, true
