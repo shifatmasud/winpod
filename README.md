@@ -303,7 +303,7 @@ is validated on real desktops (see SECURITY.md).
   hibernate pauses reachability until the PC wakes.
 - **Unsigned exe.** SmartScreen warning on first run; some antivirus may
   ask. It is built from the source in this folder.
-- No notifications or multi-monitor support. Clipboard is text-only (`pc_clipboard_get` / `pc_clipboard_set`); image and file clipboard formats are not supported.
+- No multi-monitor support. Notifications are the opt-in webhook above. Clipboard is text-only (`pc_clipboard_get` / `pc_clipboard_set`); image and file clipboard formats are not supported.
 
 ## Updates, health and error reporting
 
@@ -325,9 +325,21 @@ directory, so a paused WinPod stays paused across restarts.
 `WINPOD_PAUSED=1` also forces the paused state at startup.
 
 Error reporting is opt-in and off by default: set `WINPOD_SENTRY_DSN` to a
-Sentry DSN and tool errors/panics are reported with only the tool name, error
-type, release version and elapsed time. Arguments, results, screenshots,
-clipboard/file contents and tokens are never sent.
+Sentry DSN and tool errors/panics are reported with only the allowlisted tool
+name, error type, release version, OS/arch and a duration bucket. Error
+messages, arguments, typed text, results, screenshots, window titles, file
+paths, clipboard/file contents and tokens are never sent. The owner UI shows
+the same state (`off` / `invalid` / `on`) without ever showing the DSN.
+
+The owner UI — the same shared PodShell screen as DroidPod — opens from the
+tray menu (**Open WinPod UI**) or by typing `ui` in the console. It is served
+on loopback only with a per-run token. Every toggle is backend-real and
+persisted: sensitive-app protection (banking/2FA/password-manager/wallet
+windows refuse screenshots and input), the tray control indicator, keep-PC-
+awake while an agent is active (pause releases it), network mode/hostname
+(applied on restart; explicit `TS_MODE`/`TS_HOSTNAME` env wins), automatic
+update checks, and the notification webhook (signed agent-action JSON, no
+typed text; pause stops it).
 
 ## Build
 

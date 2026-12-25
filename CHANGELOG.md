@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Owner UI is reachable and honest: tray **Open WinPod UI** + console `ui`
+  start the loopback PodShell UI (previously dead code); every toggle
+  (sensitive-app guard, control indicator, keep-awake, network/hostname,
+  update checks, notification webhook) is persisted and backend-enforced
+  instead of local UI state; update buttons run the signed update loop.
+  Sentry UI status now reads `WINPOD_SENTRY_DSN` (the reporter's var),
+  stays off by default, and tool tags are allowlisted.
+
 - Added the `/files` streaming endpoint plus `winpod upload` and
   `winpod download` for moving single files without the 64 MiB base64
   round-trip: PUT streams the request body atomically to the destination

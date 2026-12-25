@@ -81,6 +81,7 @@ type App struct {
 	authCodes     map[string]AuthCodeRecord
 	publicBase    string
 	mode          string
+	hostname      string // effective Tailscale hostname this run
 	funnelReady   atomic.Bool
 
 	// pairingCode returns the 6-digit code currently shown in the console.
@@ -344,10 +345,6 @@ func main() {
 		emit("WARNING: this window could not be excluded from screen capture. While a pairing code is shown, screenshots are refused if it is visible; input is refused while it is focused. Minimize it when not pairing.")
 	}
 
-	hostname := os.Getenv("TS_HOSTNAME")
-	if hostname == "" {
-		hostname = "winpod"
-	}
 	stateDir := stateDirFor()
 	stateLock, err := acquireInstanceLock(stateDir)
 	if err != nil {
@@ -355,14 +352,22 @@ func main() {
 	}
 	defer stateLock.Close()
 
-	// Checked before anything is brought up: see parseMode.
-	mode, err := parseMode(os.Getenv("TS_MODE"))
+	// Checked before anything is brought up: see parseMode. Explicit env
+	// wins; otherwise the owner's saved UI choice applies (settings.go).
+	envMode, err := parseMode(os.Getenv("TS_MODE"))
 	if err != nil {
 		log.Fatalf("MODE_ERROR=%v", err)
 	}
+	if os.Getenv("TS_MODE") == "" {
+		envMode = ""
+	}
 
 	app := newApp(stateDir)
+	mode, hostname := resolveNetworkSettings(envMode, os.Getenv("TS_HOSTNAME"), app.ownerSettings())
 	app.mode = mode
+	app.hostname = hostname
+	controlIndicatorEnabled.Store(app.ownerSettings().ControlIndicator)
+	applyKeepAwake(app)
 	app.paused.Store(os.Getenv("WINPOD_PAUSED") == "1" || loadPaused(stateDir))
 
 	emit("WinPod starting (mode=%s). State directory: %s", mode, stateDir)
@@ -381,7 +386,7 @@ func main() {
 	// required); manual starts only gain the icon and the click toggle.
 	launchTray(hasSupervisedArg(os.Args[1:]), func() bool {
 		return app.controlStatus().ClientCount == 0
-	}, stateDir, app.isPaused, app.setPaused)
+	}, stateDir, app.isPaused, app.setPaused, func() { app.openUIFromTray() })
 
 	srv := &tsnet.Server{
 		Hostname: hostname,

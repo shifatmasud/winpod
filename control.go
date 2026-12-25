@@ -53,6 +53,8 @@ func (a *App) setPaused(paused bool) {
 		persistPaused(stateDirFor(), paused)
 		log.Printf("[Control] paused=%v", paused)
 	}
+	// Pause releases keep-awake immediately (desiredKeepAwake).
+	applyKeepAwake(a)
 }
 
 // connectedLocked returns the ids of the clients that hold at least one

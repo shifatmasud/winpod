@@ -322,6 +322,50 @@ func checkDesktopGuard(info pcInfo, windows []windowInfo, captureExcluded bool, 
 	return nil
 }
 
+// sensitiveAppMarkers classify windows the owner's "Protect sensitive
+// apps" toggle blocks: password managers, 2FA authenticators, crypto
+// wallets and banking. Matched against process + title, lowercased.
+// The refusal never names the window back to the agent.
+var sensitiveAppMarkers = []string{
+	"1password", "bitwarden", "keepass", "lastpass", "dashlane",
+	"nordpass", "proton pass", "enpass", "roboform",
+	"authy", "authenticator", "yubico", "yubikey",
+	"ledger live", "trezor", "metamask", "exodus wallet", "electrum",
+	"online banking", "mobile banking", "banking app",
+}
+
+func isSensitiveApp(w windowInfo) bool {
+	hay := strings.ToLower(w.Process + " " + w.Title)
+	for _, m := range sensitiveAppMarkers {
+		if strings.Contains(hay, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkSensitiveGuard refuses while a sensitive app is foreground.
+func checkSensitiveGuard(info pcInfo, enabled bool) error {
+	if enabled && info.Foreground != nil && isSensitiveApp(*info.Foreground) {
+		return notSent("protected_ui", "a sensitive app (banking, 2FA, password manager or wallet) is in the foreground and Protect sensitive apps is on; ask the user to switch away from it")
+	}
+	return nil
+}
+
+// checkSensitiveCaptureGuard also refuses screenshots while any visible
+// sensitive window would be captured, foreground or not.
+func checkSensitiveCaptureGuard(windows []windowInfo, enabled bool) error {
+	if !enabled {
+		return nil
+	}
+	for i := range windows {
+		if !windows[i].Minimized && isSensitiveApp(windows[i]) {
+			return notSent("protected_ui", "a sensitive app (banking, 2FA, password manager or wallet) is visible and Protect sensitive apps is on; ask the user to close or minimize it")
+		}
+	}
+	return nil
+}
+
 // clickTarget is the screen point a mouse click is meant for. It matters
 // to the guard because a click outside the console window cannot reach the
 // console at all.
@@ -356,6 +400,15 @@ func (a *App) guardDesktopCapture() error {
 }
 
 func (a *App) guardDesktopInner(click *clickTarget, screenshot bool) error {
+	guardOn := a.ownerSettings().GuardSensitiveApps
+	if err := checkSensitiveGuard(a.desktop.status(), guardOn); err != nil {
+		return err
+	}
+	if screenshot && guardOn {
+		if err := checkSensitiveCaptureGuard(a.desktop.listWindows(), true); err != nil {
+			return err
+		}
+	}
 	if !a.protectConsole {
 		// Stdio mode prints no pairing code and reads no privileged console
 		// commands, so the console-protection rules do not apply: in a
@@ -400,6 +453,7 @@ func (a *App) callBackend(ctx context.Context, action string, params map[string]
 			}
 		}
 		a.recordAction(action, summary, outcome, started)
+		a.notifyAgentEvent(sentryToolName(action), outcome)
 	}
 	return res, err
 }

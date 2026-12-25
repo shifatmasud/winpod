@@ -31,6 +31,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -241,4 +242,67 @@ func fetchManifest(client *http.Client) (*releaseManifest, error) {
 		return nil, fmt.Errorf("manifest signature encoding: %w", err)
 	}
 	return verifyManifest(data, sig, ed25519.PublicKey(pub))
+}
+
+// Owner-UI update hooks (ui.go): the PC card's Check/Repair/Roll back
+// buttons run the same signed-manifest loop as `winpod update`, never a
+// fake result. Status is the last check this run; before any check it
+// says so plainly.
+var updateUIState struct {
+	sync.Mutex
+	status map[string]any
+}
+
+func init() {
+	uiUpdateStatusHook = func() any {
+		updateUIState.Lock()
+		defer updateUIState.Unlock()
+		if updateUIState.status == nil {
+			return map[string]any{
+				"state": "unknown", "current": winpodVersion, "latest": "",
+				"message": "Not checked yet this run.",
+			}
+		}
+		return updateUIState.status
+	}
+	uiUpdateActionHook = func(action string) (any, error) {
+		exePath, err := os.Executable()
+		if err != nil {
+			return nil, err
+		}
+		u := &updater{exePath: exePath, stateDir: stateDirFor(), health: healthCheckBinary}
+		setStatus := func(state, latest, message string) map[string]any {
+			st := map[string]any{"state": state, "current": winpodVersion, "latest": latest, "message": message}
+			updateUIState.Lock()
+			updateUIState.status = st
+			updateUIState.Unlock()
+			return st
+		}
+		switch action {
+		case "check":
+			m, err := fetchManifest(nil)
+			if err != nil {
+				return setStatus("error", "", err.Error()), err
+			}
+			if winpodVersion != "dev" && compareVersions(m.Version, winpodVersion) <= 0 {
+				return setStatus("current", m.Version, "You're on the newest WinPod."), nil
+			}
+			return setStatus("available", m.Version, "A newer WinPod is ready. Updating keeps your pairing and clients."), nil
+		case "update", "repair":
+			m, err := fetchManifest(nil)
+			if err != nil {
+				return setStatus("error", "", err.Error()), err
+			}
+			if err := u.apply(m, action == "repair"); err != nil {
+				return setStatus("error", m.Version, err.Error()), err
+			}
+			return setStatus("updated", m.Version, "Updated. Restart WinPod to run the new version; pairing and clients kept."), nil
+		case "rollback":
+			if err := u.rollback(); err != nil {
+				return setStatus("error", "", err.Error()), err
+			}
+			return setStatus("rolled-back", "", "Back on the previous version. Restart WinPod; pairing and clients kept."), nil
+		}
+		return nil, fmt.Errorf("unknown update action %q", action)
+	}
 }

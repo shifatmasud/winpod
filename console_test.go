@@ -108,3 +108,28 @@ func TestHideReprintsLoginURLDuringSignin(t *testing.T) {
 	}
 	consolePairingVisible.Store(false)
 }
+
+// The owner UI must be reachable in production: console "ui" starts the
+// loopback server and opens the browser; help names it.
+func TestConsoleUICommandOpensOwnerUI(t *testing.T) {
+	buf := captureProcessOut(t)
+	app := newTestOnlyApp(t)
+	var opened string
+	old := openBrowserURL
+	openBrowserURL = func(u string) error { opened = u; return nil }
+	t.Cleanup(func() { openBrowserURL = old; stopUI() })
+	if app.handleConsoleCommand([]string{"ui"}) {
+		t.Fatal("ui command quit the console")
+	}
+	if !strings.HasPrefix(opened, "http://127.0.0.1:") || !strings.Contains(opened, "#t=") {
+		t.Fatalf("opened %q, want loopback UI URL with fragment token", opened)
+	}
+	if !strings.Contains(buf.String(), "WinPod UI") {
+		t.Fatalf("console did not report UI:\n%s", buf.String())
+	}
+	buf.Reset()
+	app.handleConsoleCommand([]string{"help"})
+	if !strings.Contains(buf.String(), "ui") {
+		t.Fatalf("help does not name ui command:\n%s", buf.String())
+	}
+}

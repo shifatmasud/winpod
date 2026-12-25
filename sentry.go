@@ -36,6 +36,9 @@ func newSentryReporter(dsn string) *sentryReporter {
 	if err != nil || u.User == nil || u.Host == "" {
 		return nil
 	}
+	if u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname())) {
+		return nil
+	}
 	project := strings.Trim(u.Path, "/")
 	if project == "" {
 		return nil
@@ -61,16 +64,32 @@ func durationBucket(d time.Duration) string {
 	}
 }
 
+// sentryToolName allowlists the tool tag: a public pc_* name, or an
+// internal action mapped to its public name. Anything else — including
+// caller-shaped pc_* strings — becomes "unknown", so no typed text,
+// path, title or token can ride out in the tag.
+func sentryToolName(tool string) string {
+	if _, ok := toolActions[tool]; ok {
+		return tool
+	}
+	for name, spec := range toolActions {
+		if spec.action == tool {
+			return name
+		}
+	}
+	return "unknown"
+}
+
+// sentryDSNEnv is the one env var both the reporter and the UI read.
+const sentryDSNEnv = "WINPOD_SENTRY_DSN"
+
 // captureToolError reports a tool failure. err's message is intentionally
-// not included — only its type. tool must be a WinPod tool name (allowlist
-// shape: pc_*), anything else is reported as "unknown".
+// not included — only its type.
 func (r *sentryReporter) captureToolError(tool string, err error, d time.Duration) {
 	if r == nil || err == nil {
 		return
 	}
-	if !strings.HasPrefix(tool, "pc_") || len(tool) > 40 {
-		tool = "unknown"
-	}
+	tool = sentryToolName(tool)
 	id := make([]byte, 16)
 	rand.Read(id)
 	event := map[string]any{

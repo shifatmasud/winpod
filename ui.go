@@ -117,6 +117,34 @@ func stopUI() {
 	uiServerState.token = ""
 }
 
+// openBrowserURL opens the owner UI in the default browser. A var so
+// tests substitute it; production is the platform shell opener.
+var openBrowserURL = platformOpenURL
+
+// openUI starts the loopback UI (once) and opens it in the browser.
+// This is the production caller startUI always needed: the console
+// "ui" command and the tray menu both land here.
+func (a *App) openUI() (string, error) {
+	url, err := a.startUI()
+	if err != nil {
+		return "", err
+	}
+	if err := openBrowserURL(url); err != nil {
+		// The URL is still usable by hand; report it, don't fail the open.
+		emit("WinPod UI: %s (could not open a browser automatically: %v)", url, err)
+		return url, nil
+	}
+	emit("WinPod UI opened: %s", url)
+	return url, nil
+}
+
+// openUIFromTray is the tray-menu entry; errors land in the console.
+func (a *App) openUIFromTray() {
+	if _, err := a.openUI(); err != nil {
+		emit("Could not start the WinPod UI: %v", err)
+	}
+}
+
 type uiHandler struct {
 	app   *App
 	token string
@@ -280,6 +308,26 @@ func (h *uiHandler) serveAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		h.app.clearLastActions()
 		writeUIJSON(w, http.StatusOK, map[string]any{"ok": true})
+	case "/api/settings":
+		var body ownerSettingsUpdate
+		if !decodeUIPost(w, r, &body) {
+			return
+		}
+		settings, err := h.app.updateOwnerSettings(body)
+		if err != nil {
+			writeUIError(w, http.StatusBadRequest, "bad_settings", err.Error())
+			return
+		}
+		writeUIJSON(w, http.StatusOK, map[string]any{"ok": true, "settings": settings})
+	case "/api/webhook/test":
+		if !decodeUIPost(w, r, nil) {
+			return
+		}
+		if err := h.app.deliverWebhook(webhookEvent{Type: "test"}); err != nil {
+			writeUIError(w, http.StatusBadGateway, "webhook_failed", err.Error())
+			return
+		}
+		writeUIJSON(w, http.StatusOK, map[string]any{"ok": true})
 	case "/api/update":
 		if r.Method != http.MethodPost {
 			methodNotAllowed(w)
@@ -372,6 +420,7 @@ type uiStatus struct {
 	LastActions     []lastAction     `json:"last_actions"`
 	Update          any              `json:"update"`
 	Sentry          uiSentryStatus   `json:"sentry"`
+	Settings        ownerSettings    `json:"settings"`
 }
 
 // uiStatus assembles everything the UI shows from the same sources the
@@ -421,6 +470,7 @@ func (a *App) uiStatus() uiStatus {
 		LastActions:     actions,
 		Update:          update,
 		Sentry:          uiSentry(),
+		Settings:        a.ownerSettings(),
 	}
 }
 
@@ -454,24 +504,33 @@ func (a *App) clientScopes() map[string][]string {
 	return out
 }
 
-// uiSentry reports only whether SENTRY_DSN is set — never its value —
-// plus the health state the Sentry integration reports through its hook.
+// uiSentry reports Sentry state from the same WINPOD_SENTRY_DSN the
+// reporter reads — never its value. Off by default; a set-but-invalid
+// DSN says so instead of claiming reporting is on.
 func uiSentry() uiSentryStatus {
-	configured := strings.TrimSpace(os.Getenv("SENTRY_DSN")) != ""
+	dsn := strings.TrimSpace(os.Getenv(sentryDSNEnv))
 	if uiSentryStatusHook != nil {
 		state, message := uiSentryStatusHook()
-		return uiSentryStatus{Configured: configured, State: state, Message: message}
+		return uiSentryStatus{Configured: newSentryReporter(dsn) != nil, State: state, Message: message}
 	}
-	if configured {
+	switch {
+	case dsn == "":
+		return uiSentryStatus{
+			Configured: false,
+			State:      "off",
+			Message:    "Crash reporting is off. Set WINPOD_SENTRY_DSN to opt in; only tool name, error type, version and duration are ever sent.",
+		}
+	case newSentryReporter(dsn) == nil:
+		return uiSentryStatus{
+			Configured: false,
+			State:      "invalid",
+			Message:    "WINPOD_SENTRY_DSN is set but is not a valid Sentry DSN; crash reporting is off.",
+		}
+	default:
 		return uiSentryStatus{
 			Configured: true,
-			State:      "configured",
-			Message:    "SENTRY_DSN is set; crash reporting state is not reported in this build.",
+			State:      "on",
+			Message:    "Crash reporting is on (opt-in via WINPOD_SENTRY_DSN). Only tool name, error type, version and duration are sent — never typed text, clipboard, files, titles or tokens.",
 		}
-	}
-	return uiSentryStatus{
-		Configured: false,
-		State:      "not_configured",
-		Message:    "SENTRY_DSN is not set; crash reporting is off.",
 	}
 }

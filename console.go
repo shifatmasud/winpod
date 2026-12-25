@@ -187,7 +187,7 @@ func (a *App) printReadyBanner() {
 		emit("Pairing code hidden. Type \"code\" to show it when pairing a client.")
 	}
 	pairingConsoleMu.Unlock()
-	emit("Keep this window open. Type \"help\" for commands (pause, revoke-all, code, ...).")
+	emit("Keep this window open. Type \"ui\" to open the WinPod app, or \"help\" for commands (pause, revoke-all, code, ...).")
 	emit("")
 }
 
@@ -200,57 +200,71 @@ func (a *App) serveConsole() {
 		if len(fields) == 0 {
 			continue
 		}
-		switch strings.ToLower(fields[0]) {
-		case "help":
-			emit("Commands: status | clients | code | rotate | pause | resume | unlock | revoke <client_id> | revoke-all | quit")
-		case "status":
-			st := a.controlStatus()
-			emit("paused=%v clients=%d tokens=%d registered=%d pairing_failures=%d pairing_locked_ms=%d",
-				st.Paused, st.ClientCount, st.TokenCount, st.RegisteredCount,
-				st.Pairing.Failures, st.Pairing.LockedForMS)
-			if a.publicBase != "" {
-				emit("MCP URL: %s/mcp", a.publicBase)
-			}
-			if st.Tailscale != nil {
-				emit("tailscale: state=%s online=%v key_expired=%v",
-					st.Tailscale.BackendState, st.Tailscale.Online, st.Tailscale.KeyExpired)
-			}
-		case "clients":
-			st := a.controlStatus()
-			if len(st.Clients) == 0 {
-				emit("No paired clients.")
-			}
-			for _, c := range st.Clients {
-				emit("  %s  %q", c.ClientID, c.ClientName)
-			}
-		case "code":
-			a.revealPairingCode()
-		case "rotate":
-			a.rotatePairingCode("rotated by owner")
-			a.revealPairingCode()
-		case "pause":
-			a.setPaused(true)
-			emit("Paused: /mcp, new authorizations and token requests are refused until \"resume\".")
-		case "resume":
-			a.setPaused(false)
-			emit("Resumed.")
-		case "unlock":
-			emit("Pairing lock lifted; cleared %d wrong-code count.", a.unlockPairing())
-		case "revoke":
-			if len(fields) < 2 {
-				emit("Usage: revoke <client_id>  (see \"clients\")")
-				continue
-			}
-			found, tokens, err := a.revokeClient(fields[1])
-			emit("revoke %s: found=%v tokens=%d err=%v", fields[1], found, tokens, err)
-		case "revoke-all":
-			clients, tokens, err := a.revokeAll()
-			emit("Revoked everything: %d clients, %d tokens, err=%v. Pair again to reconnect.", clients, tokens, err)
-		case "quit", "exit":
-			emit("Bye.")
-			os.Exit(0)
-		default:
-			emit("Unknown command %q. Type \"help\".", fields[0])
+		if a.handleConsoleCommand(fields) {
+			return
 		}
 	}
+}
+
+// handleConsoleCommand runs one owner command; it returns true when the
+// console should stop (quit). Split from serveConsole so tests drive the
+// exact production commands, including "ui".
+func (a *App) handleConsoleCommand(fields []string) bool {
+	switch strings.ToLower(fields[0]) {
+	case "help":
+		emit("Commands: ui | status | clients | code | rotate | pause | resume | unlock | revoke <client_id> | revoke-all | quit")
+	case "ui":
+		if _, err := a.openUI(); err != nil {
+			emit("Could not start the WinPod UI: %v", err)
+		}
+	case "status":
+		st := a.controlStatus()
+		emit("paused=%v clients=%d tokens=%d registered=%d pairing_failures=%d pairing_locked_ms=%d",
+			st.Paused, st.ClientCount, st.TokenCount, st.RegisteredCount,
+			st.Pairing.Failures, st.Pairing.LockedForMS)
+		if a.publicBase != "" {
+			emit("MCP URL: %s/mcp", a.publicBase)
+		}
+		if st.Tailscale != nil {
+			emit("tailscale: state=%s online=%v key_expired=%v",
+				st.Tailscale.BackendState, st.Tailscale.Online, st.Tailscale.KeyExpired)
+		}
+	case "clients":
+		st := a.controlStatus()
+		if len(st.Clients) == 0 {
+			emit("No paired clients.")
+		}
+		for _, c := range st.Clients {
+			emit("  %s  %q", c.ClientID, c.ClientName)
+		}
+	case "code":
+		a.revealPairingCode()
+	case "rotate":
+		a.rotatePairingCode("rotated by owner")
+		a.revealPairingCode()
+	case "pause":
+		a.setPaused(true)
+		emit("Paused: /mcp, new authorizations and token requests are refused until \"resume\".")
+	case "resume":
+		a.setPaused(false)
+		emit("Resumed.")
+	case "unlock":
+		emit("Pairing lock lifted; cleared %d wrong-code count.", a.unlockPairing())
+	case "revoke":
+		if len(fields) < 2 {
+			emit("Usage: revoke <client_id>  (see \"clients\")")
+			return false
+		}
+		found, tokens, err := a.revokeClient(fields[1])
+		emit("revoke %s: found=%v tokens=%d err=%v", fields[1], found, tokens, err)
+	case "revoke-all":
+		clients, tokens, err := a.revokeAll()
+		emit("Revoked everything: %d clients, %d tokens, err=%v. Pair again to reconnect.", clients, tokens, err)
+	case "quit", "exit":
+		emit("Bye.")
+		os.Exit(0)
+	default:
+		emit("Unknown command %q. Type \"help\".", fields[0])
+	}
+	return false
 }

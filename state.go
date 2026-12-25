@@ -20,6 +20,10 @@ type PersistedState struct {
 	// Pairing is the wrong-code count and lockout, kept so that a restart
 	// does not hand a guesser a fresh set of attempts.
 	Pairing *pairingState `json:"pairing,omitempty"`
+	// Settings is the owner's UI choices (guard, indicator, keep-awake,
+	// network, webhook). See settings.go; the webhook secret lives here
+	// and is never returned by the UI API.
+	Settings *storedOwnerSettings `json:"settings,omitempty"`
 }
 
 type OAuthClient struct {

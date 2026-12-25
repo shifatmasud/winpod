@@ -216,3 +216,27 @@ func TestPairingForcesVisibleOverUserHide(t *testing.T) {
 		t.Error("once the episode ends the user's hide decision is restored")
 	}
 }
+
+// Tray menu can open the owner UI, and the control-indicator setting
+// gates the connected glyph.
+func TestTrayOpenUIAndIndicatorGate(t *testing.T) {
+	c, fp := newTestTray(false, false)
+	opened := 0
+	c.openUI = func() { opened++ }
+	c.userOpenUI()
+	if opened != 1 {
+		t.Fatalf("userOpenUI opened %d times", opened)
+	}
+	c.noteClientActivity()
+	controlIndicatorEnabled.Store(false)
+	t.Cleanup(func() { controlIndicatorEnabled.Store(true) })
+	c.syncIcon()
+	if len(fp.connectedCalls) == 0 || fp.connectedCalls[len(fp.connectedCalls)-1] {
+		t.Fatalf("indicator off but glyph connected: %v", fp.connectedCalls)
+	}
+	controlIndicatorEnabled.Store(true)
+	c.syncIcon()
+	if !fp.connectedCalls[len(fp.connectedCalls)-1] {
+		t.Fatalf("indicator on but glyph idle: %v", fp.connectedCalls)
+	}
+}

@@ -126,7 +126,7 @@ func TestUIRequiresTokenAndSendsNoCORS(t *testing.T) {
 }
 
 func TestUIStatusShapeAndNoSecrets(t *testing.T) {
-	t.Setenv("SENTRY_DSN", "https://publickey@o0.ingest.sentry.io/0")
+	t.Setenv("WINPOD_SENTRY_DSN", "https://publickey@o0.ingest.sentry.io/42")
 	app := newUITestApp(t)
 	h := newUIHandler(app, testUIToken)
 
@@ -169,8 +169,11 @@ func TestUIStatusShapeAndNoSecrets(t *testing.T) {
 		t.Errorf("counts = %v/%v/%v, want 2/3/3",
 			st["client_count"], st["token_count"], st["registered_count"])
 	}
-	if st["update"] != nil {
-		t.Errorf("update = %v, want null while no update hook is wired", st["update"])
+	if st["update"] == nil {
+		t.Errorf("update = nil, want wired update status object")
+	}
+	if st["settings"] == nil {
+		t.Errorf("settings missing from status")
 	}
 	pairing, _ := st["pairing"].(map[string]any)
 	if pairing["failures"] != float64(3) {

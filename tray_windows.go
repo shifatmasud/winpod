@@ -66,6 +66,8 @@ const (
 	trayMenuToggle       = 1
 	trayMenuPause        = 2
 	trayMenuExit         = 3
+	trayMenuOpenUI       = 4
+	trayMenuOpenUIString = "Open WinPod UI"
 	trayMenuShowString   = "Show WinPod console"
 	trayMenuHideString   = "Hide WinPod console"
 	trayMenuPauseString  = "Pause WinPod"
@@ -287,6 +289,15 @@ func trayWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			}
 			return 0
 		}
+		if wParam == trayMenuOpenUI {
+			trayCtlMu.Lock()
+			c := trayCtl
+			trayCtlMu.Unlock()
+			if c != nil {
+				go c.userOpenUI()
+			}
+			return 0
+		}
 		if wParam == trayMenuPause {
 			trayCtlMu.Lock()
 			c := trayCtl
@@ -344,6 +355,7 @@ func trayShowMenu(hwnd uintptr) {
 		}
 		c.mu.Unlock()
 	}
+	procAppendMenuW.Call(menu, 0, trayMenuOpenUI, uintptr(unsafe.Pointer(utf16Ptr(trayMenuOpenUIString))))
 	procAppendMenuW.Call(menu, 0, trayMenuToggle, uintptr(unsafe.Pointer(utf16Ptr(label))))
 	pauseLabel := trayMenuPauseString
 	if c != nil && c.paused() {
@@ -483,12 +495,13 @@ func startTray(ctl *trayController, platform *winTrayPlatform) {
 
 // launchTray wires the controller and starts the tray thread. Supervised
 // agents auto-hide; manual starts only gain the icon and the manual toggle.
-func launchTray(supervised bool, neverPaired func() bool, stateDir string, isPaused func() bool, setPaused func(bool)) {
+func launchTray(supervised bool, neverPaired func() bool, stateDir string, isPaused func() bool, setPaused func(bool), openUI func()) {
 	platform := &winTrayPlatform{keyPath: trayKeyPath(stateDir)}
 	trayCtlMu.Lock()
 	trayPlatformForProc = platform
 	trayCtlMu.Unlock()
 	ctl := newTrayController(platform, supervised, neverPaired, isPaused, setPaused)
+	ctl.openUI = openUI
 	registerTrayController(ctl)
 	go startTray(ctl, platform)
 }

@@ -92,12 +92,16 @@ export type PodShellProps = {
     hostname: string;
     onHostname: (v: string) => void;
     onSaveHostname: () => void;
+    /* Platform adapter copy; defaults are the DroidPod wording. */
+    saveLabel?: string;
   };
   keepScreen: PodToggleRow;
   webhook: {
     status: string; body: string; url: string; secret: string; apps: string;
     onUrl: (v: string) => void; onSecret: (v: string) => void; onApps: (v: string) => void;
     onSave: () => void; onTest: () => void; note: string;
+    /* Platform adapter copy; defaults are the DroidPod wording. */
+    appsPlaceholder?: string; appsHint?: string; secretPlaceholder?: string;
   };
   checks: PodCheck[];
   /* One setup first screen, identical in the phone WebView and web
@@ -349,7 +353,7 @@ export default function PodShell(props: PodShellProps) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <Input style={{ boxSizing: 'border-box' }} ariaLabel={props.network.hostnameLabel} value={props.network.hostname} onChange={e => props.network.onHostname(e.target.value)} />
               </div>
-              <div style={{ flex: 'none' }}><Button variant="primary" size="M" label="Save & Restart" onClick={props.network.onSaveHostname} /></div>
+              <div style={{ flex: 'none' }}><Button variant="primary" size="M" label={props.network.saveLabel ?? 'Save & Restart'} onClick={props.network.onSaveHostname} /></div>
             </div>
             {props.debug && <>
               {divider}
@@ -398,10 +402,10 @@ export default function PodShell(props: PodShellProps) {
             {fieldLabel('Webhook URL')}
             <Input style={{ boxSizing: 'border-box' }} ariaLabel="Webhook URL" value={props.webhook.url} placeholder="https://example.com/hook" onChange={e => props.webhook.onUrl(e.target.value)} />
             {fieldLabel('Signing secret (optional)')}
-            <Input style={{ boxSizing: 'border-box' }} ariaLabel="Signing secret" type="password" value={props.webhook.secret} placeholder="Signs each delivery with HMAC-SHA256" onChange={e => props.webhook.onSecret(e.target.value)} />
+            <Input style={{ boxSizing: 'border-box' }} ariaLabel="Signing secret" type="password" value={props.webhook.secret} placeholder={props.webhook.secretPlaceholder ?? 'Signs each delivery with HMAC-SHA256'} onChange={e => props.webhook.onSecret(e.target.value)} />
             {fieldLabel('Apps filter (optional)')}
-            <Input style={{ boxSizing: 'border-box' }} ariaLabel="Apps filter" value={props.webhook.apps} placeholder="com.whatsapp, com.kakao.talk" onChange={e => props.webhook.onApps(e.target.value)} />
-            <div style={{ marginTop: S.XS }}>{body('Leave blank to send every app allowed by Sensitive App Guard.')}</div>
+            <Input style={{ boxSizing: 'border-box' }} ariaLabel="Apps filter" value={props.webhook.apps} placeholder={props.webhook.appsPlaceholder ?? 'com.whatsapp, com.kakao.talk'} onChange={e => props.webhook.onApps(e.target.value)} />
+            <div style={{ marginTop: S.XS }}>{body(props.webhook.appsHint ?? 'Leave blank to send every app allowed by Sensitive App Guard.')}</div>
             <div style={{ display: 'flex', gap: S.M, marginTop: S.L }}>
               <div style={{ flex: 1 }}><Button variant="primary" size="L" style={{ width: '100%' }} label="Save" onClick={props.webhook.onSave} /></div>
               <div style={{ flex: 1 }}><Button variant="outline" size="L" style={{ width: '100%' }} label="Send Test" onClick={props.webhook.onTest} /></div>

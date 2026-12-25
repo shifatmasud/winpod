@@ -84,6 +84,7 @@ type trayController struct {
 	neverPaired   func() bool // no client has ever been paired
 	isPaused      func() bool // control plane currently paused
 	setPaused     func(bool)  // owner-initiated pause toggle
+	openUI        func()      // tray menu "Open WinPod UI"
 	hidden        bool
 	override      trayOverride
 	pairingUntil  time.Time
@@ -204,6 +205,13 @@ func (c *trayController) userPauseToggle() {
 	c.setPaused(!c.isPaused())
 }
 
+// userOpenUI opens the owner UI from the tray menu.
+func (c *trayController) userOpenUI() {
+	if c.openUI != nil {
+		c.openUI()
+	}
+}
+
 // paused reports the current pause state for menu labels and the tooltip.
 func (c *trayController) paused() bool {
 	return c.isPaused()
@@ -224,8 +232,11 @@ func (c *trayController) startupComplete() {
 // syncIcon is called periodically: the connected glyph follows activity,
 // and visibility is re-evaluated so a decayed attention window re-hides.
 func (c *trayController) syncIcon() {
-	c.platform.setTrayConnected(c.trayConnected())
+	// Control indicator setting gates the connected glyph; activity
+	// still counts for keep-awake either way.
+	c.platform.setTrayConnected(c.trayConnected() && controlIndicatorEnabled.Load())
 	c.apply()
+	applyKeepAwakeGlobal()
 }
 
 // Locking discipline: callers may invoke the hooks while holding app.mu

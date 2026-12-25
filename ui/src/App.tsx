@@ -5,7 +5,7 @@ import PodShell, { agentSetupPrompt, agentFirstPrompt, agentPromptHint } from ".
 import podIconDark from './assets/pod-icon-dark.png';
 import podIconLight from './assets/pod-icon-light.png';
 import { applyShadeTokens, diffusedBorderColor, getBorder1px, getShadePalette, shadeFonts, shadeTokens, type ShadeResolvedTheme } from "./theme";
-import { clearActivity, getStatus, revokeAll, revokeClient, rotatePairing, runUpdate, setPaused, unlockPairing, type ApiResult, type WinPodStatus } from "./api";
+import { clearActivity, getStatus, revokeAll, revokeClient, rotatePairing, runUpdate, setPaused, testWebhook, unlockPairing, updateSettings, type ApiResult, type WinPodSettingsUpdate, type WinPodStatus } from "./api";
 
 /* WinPod owner UI — exact DroidPod (perfect standard) PodShell geometry,
    copy and debug depth, with WinPod's real status/actions behind it.
@@ -22,20 +22,17 @@ export default function App() {
   const [page, setPage] = useState(params.get("page") === "settings" ? "settings" : "home");
   const mockSetup = params.get("mock") === "setup" || params.get("mock") === "connected";
   const mockConnected = params.get("mock") === "connected";
-  const [status, setStatus] = useState<WinPodStatus | null>(mockSetup ? ({ version: "0.13.1", paused: false, pairing_code: "482913", pairing: { failures: 0, locked_for_ms: 0 }, tailscale: { online: mockConnected, backend_state: mockConnected ? "Running" : "Stopped", key_expired: false }, mcp_url: "https://winpod.example.ts.net/mcp", clients: mockConnected ? [{ client_id: "1", client_name: "Muse", created_at: Date.now() - 86_400_000, scopes: ["pc:read", "pc:control"] }] : [], client_count: mockConnected ? 1 : 0, token_count: mockConnected ? 1 : 0, registered_count: 1, update: null, sentry: { configured: false, state: "off", message: "" }, last_actions: [{ ts: Date.now() - 3_600_000, tool: "pc_snapshot", summary: "", outcome: "ok", took_ms: 42 }, { ts: Date.now() - 7_200_000, tool: "pc_click", summary: "", outcome: "ok", took_ms: 96 }] } as WinPodStatus) : null);
+  const [status, setStatus] = useState<WinPodStatus | null>(mockSetup ? ({ version: "0.13.1", paused: false, pairing_code: "482913", pairing: { failures: 0, locked_for_ms: 0 }, tailscale: { online: mockConnected, backend_state: mockConnected ? "Running" : "Stopped", key_expired: false }, mcp_url: "https://winpod.example.ts.net/mcp", clients: mockConnected ? [{ client_id: "1", client_name: "Muse", created_at: Date.now() - 86_400_000, scopes: ["pc:read", "pc:control"] }] : [], client_count: mockConnected ? 1 : 0, token_count: mockConnected ? 1 : 0, registered_count: 1, update: null, sentry: { configured: false, state: "off", message: "" }, settings: { guard_sensitive_apps: true, control_indicator: true, keep_awake: true, update_checks: true, network_mode: "funnel", hostname: "winpod", webhook_url: "", webhook_has_secret: false, webhook_apps: "", effective_network_mode: "funnel", effective_hostname: "winpod", restart_needed: false }, last_actions: [{ ts: Date.now() - 3_600_000, tool: "pc_snapshot", summary: "", outcome: "ok", took_ms: 42 }, { ts: Date.now() - 7_200_000, tool: "pc_click", summary: "", outcome: "ok", took_ms: 96 }] } as WinPodStatus) : null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState("");
-  const [guard, setGuard] = useState(true);
-  const [control, setControl] = useState(true);
-  const [keepAwake, setKeepAwake] = useState(true);
-  const [network, setNetwork] = useState("funnel");
-  const [hostname, setHostname] = useState("winpod");
-  const [webhookUrl, setWebhookUrl] = useState("");
+  // Text-field drafts; null means "show the saved backend value".
+  // Every toggle below writes through /api/settings — no local-only state.
+  const [hostnameDraft, setHostnameDraft] = useState<string | null>(null);
+  const [webhookUrlDraft, setWebhookUrlDraft] = useState<string | null>(null);
   const [webhookSecret, setWebhookSecret] = useState("");
-  const [webhookApps, setWebhookApps] = useState("");
+  const [webhookAppsDraft, setWebhookAppsDraft] = useState<string | null>(null);
   const [setupDone, setSetupDone] = useState(() => { try { return localStorage.getItem("winpod.setupDone") === "1"; } catch { return false; } });
-  const [updateChecks, setUpdateChecks] = useState(() => { try { return localStorage.getItem("winpod.updateChecks") !== "0"; } catch { return true; } });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const updateChecked = useRef(false);
 
@@ -62,6 +59,7 @@ export default function App() {
   }, [mode]);
   // Automatic update checks (Debug console toggle): one quiet check per
   // open when on; result lands in status.update, never a surprise install.
+  const updateChecks = status?.settings.update_checks ?? true;
   useEffect(() => {
     if (!updateChecks || mockSetup || updateChecked.current) return;
     updateChecked.current = true;
@@ -74,6 +72,13 @@ export default function App() {
     else if (res.status === 501) flash("Not built into this WinPod yet — nothing was changed.");
     else flash(res.error ?? "That didn't work. Nothing was changed.");
   };
+  const settings = status?.settings;
+  const network = settings?.network_mode ?? "funnel";
+  const hostname = hostnameDraft ?? settings?.hostname ?? "winpod";
+  const webhookUrl = webhookUrlDraft ?? settings?.webhook_url ?? "";
+  const webhookApps = webhookAppsDraft ?? settings?.webhook_apps ?? "";
+  const saveSettings = (update: WinPodSettingsUpdate, okText: string) =>
+    void act(() => updateSettings(update), okText);
   const copy = async (key: string, text: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(key); setTimeout(() => setCopied(""), 2000); }
     catch { flash("Couldn't copy. Select it and copy by hand."); }
@@ -104,9 +109,9 @@ export default function App() {
   const diagnostics = [
     `WinPod ${status?.version ?? "—"} · Windows`,
     `UTC · ${new Date().toISOString().replace("T", " ").slice(0, 19)}`,
-    `Local · ${network === "tailnet" ? "Tailnet Only" : "Public Funnel"} · Paused ${paused ? "Yes" : "No"} · Service ${status ? "Yes" : "No"} · RPC ${status ? "Yes" : "No"}`,
+    `Local · ${settings?.effective_network_mode === "tailnet" ? "Tailnet Only" : "Public Funnel"} · Paused ${paused ? "Yes" : "No"} · Service ${status ? "Yes" : "No"} · RPC ${status ? "Yes" : "No"}`,
     `Tailscale · online ${tailscaleOnline ? "Yes" : "No"} · ${status?.tailscale?.backend_state ?? "unknown"}`,
-    `Clients ${status?.clients.length ?? 0} · Sentry ${status?.sentry.configured ? "Yes" : "No"} · update ${status?.update?.state ?? "unknown"}`,
+    `Clients ${status?.clients.length ?? 0} · Sentry ${status?.sentry.state ?? "off"} · update ${status?.update?.state ?? "unknown"}`,
   ].join("\n");
 
   const checks = [
@@ -160,26 +165,29 @@ export default function App() {
     clients={(status?.clients ?? []).map(c => ({ id: c.client_id, name: c.client_name || "Unnamed client", meta: `Paired ${new Date(c.created_at).toLocaleString()}` }))}
     onRevoke={c => void act(() => revokeClient(c.id), `${c.name} revoked.`)}
     onRevokeAll={() => void act(revokeAll, "All clients revoked.")}
-    guard={{ label: "Protect sensitive apps", body: "Blocks banking, 2FA authenticators, password managers, and wallets", on: guard, onToggle: () => setGuard(!guard) }}
-    control={{ label: "Control indicator", body: "Shows a status label and a cursor that glides to each click while an agent is in control.", on: control, onToggle: () => setControl(!control) }}
+    guard={{ label: "Protect sensitive apps", body: "Blocks screenshots and input while banking, 2FA authenticators, password managers, or wallets are open.", on: settings?.guard_sensitive_apps ?? true, onToggle: () => saveSettings({ guard_sensitive_apps: !(settings?.guard_sensitive_apps ?? true) }, settings?.guard_sensitive_apps ? "Sensitive-app protection off." : "Sensitive-app protection on.") }}
+    control={{ label: "Control indicator", body: "The tray icon fills while an agent is in control, so you can see it at a glance.", on: settings?.control_indicator ?? true, onToggle: () => saveSettings({ control_indicator: !(settings?.control_indicator ?? true) }, settings?.control_indicator ? "Control indicator off." : "Control indicator on.") }}
     screenshots={{ label: "Screenshots", body: "Nothing is captured until a screenshot is requested, and pausing or revoking access turns this off. Typed text is never recorded.", actionLabel: "Check capture", onAction: () => void refresh().then(res => flash(res.ok ? "Capture is ready. Nothing is captured until an agent asks." : "WinPod didn't answer. Start WinPod on this PC.")) }}
     network={{
       value: network,
       options: [{ id: "funnel", title: "Public Funnel" }, { id: "tailnet", title: "Tailnet Only" }],
-      helper: "Public Funnel: for Claude, ChatGPT, Meta Muse · Tailnet Only: private to your Tailscale devices",
-      onChange: id => { setNetwork(id); flash(id === "funnel" ? "Public Funnel on." : "Tailnet Only on."); },
-      hostnameLabel: "Tailscale hostname", hostname, onHostname: setHostname,
-      onSaveHostname: () => flash(`Hostname ${hostname} saved. Restart WinPod to apply.`),
+      helper: "Public Funnel: for Claude, ChatGPT, Meta Muse · Tailnet Only: private to your Tailscale devices" + (settings?.restart_needed ? " · Saved change applies when WinPod restarts." : ""),
+      onChange: id => saveSettings({ network_mode: id }, id === settings?.effective_network_mode ? (id === "funnel" ? "Public Funnel on." : "Tailnet Only on.") : "Saved. Restart WinPod to apply."),
+      hostnameLabel: "Tailscale hostname", hostname, onHostname: setHostnameDraft, saveLabel: "Save",
+      onSaveHostname: () => { saveSettings({ hostname }, hostname === settings?.effective_hostname ? "Hostname saved." : `Hostname ${hostname} saved. Restart WinPod to apply.`); setHostnameDraft(null); },
     }}
-    keepScreen={{ label: "Keep PC awake while controlling", body: "Keeps this PC awake while an agent is in control. Pause releases it immediately.", on: keepAwake, onToggle: () => setKeepAwake(!keepAwake) }}
+    keepScreen={{ label: "Keep PC awake while controlling", body: "Keeps this PC awake while an agent is in control. Pause releases it immediately.", on: settings?.keep_awake ?? true, onToggle: () => saveSettings({ keep_awake: !(settings?.keep_awake ?? true) }, settings?.keep_awake ? "Keep awake off." : "Keep awake on.") }}
     webhook={{
-      status: webhookUrl ? "On" : "Off",
-      body: "Pushes each agent event as JSON to a public or tailnet endpoint.",
+      status: settings?.webhook_url ? "On" : "Off",
+      body: "Pushes each agent action as JSON to a public or tailnet endpoint. Typed text is never included.",
       url: webhookUrl, secret: webhookSecret, apps: webhookApps,
-      onUrl: setWebhookUrl, onSecret: setWebhookSecret, onApps: setWebhookApps,
-      onSave: () => flash("Notification webhook saved."),
-      onTest: () => flash(webhookUrl ? "Test notification sent." : "Add a URL first, then send a test."),
-      note: webhookUrl ? "On. Agent events are pushed as they arrive." : "Off. Add a URL to push agent events as they arrive.",
+      onUrl: setWebhookUrlDraft, onSecret: setWebhookSecret, onApps: setWebhookAppsDraft,
+      appsPlaceholder: "chrome.exe, notepad.exe",
+      appsHint: "Leave blank to send actions in every app. Names match the foreground app, like chrome.exe.",
+      secretPlaceholder: settings?.webhook_has_secret ? "Saved — leave blank to keep it" : "Signs each delivery with HMAC-SHA256",
+      onSave: () => { saveSettings({ webhook_url: webhookUrl, webhook_secret: webhookSecret, webhook_apps: webhookApps }, webhookUrl ? "Notification webhook saved." : "Notification webhook off."); setWebhookSecret(""); setWebhookUrlDraft(null); setWebhookAppsDraft(null); },
+      onTest: () => void act(testWebhook, "Test notification sent."),
+      note: settings?.webhook_url ? "On. Agent actions are pushed as they arrive. Pause stops them." : "Off. Add a URL and Save to push agent actions as they arrive.",
     }}
     checks={checks}
     setup={setup}
@@ -206,6 +214,7 @@ export default function App() {
       <section aria-label="Debug console" style={sectionCard}>
         <h2 style={sectionTitle}>Debug console</h2>
         <p style={sectionBody}>{paused ? "Paused" : tailscaleOnline ? "Live" : "Offline"} · v{status?.version ?? "—"} · Service {status ? "running" : "stopped"} · RPC {status ? "listening" : "off"} · Control {lastOutcome ?? "unknown"}</p>
+        <p style={sectionBody}>Crash reporting (Sentry): {status?.sentry.state ?? "off"}{status?.sentry.message ? ` — ${status.sentry.message}` : ""}</p>
         <h3 style={{ ...sectionTitle, fontSize: T.Title.S.fontSize, lineHeight: T.Title.S.lineHeight, margin: `${S.L}px 0 ${S.S}px` }}>Recent activity</h3>
         {(status?.last_actions ?? []).slice(-30).reverse().map((a, i) => (
           <p key={`${a.ts}-${i}`} style={{ color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.S.fontSize, lineHeight: T.Body.S.lineHeight, margin: `${S.XS}px 0` }}>
@@ -220,7 +229,7 @@ export default function App() {
         <div style={{ ...splitRow, paddingTop: S.L }}>
           <span style={rowLabel}>Automatic update checks{status?.update?.latest && status.update.latest !== status.version ? ` · ${status.update.latest} available` : ''}</span>
           <Toggle ariaLabel="Automatic update checks" isOn={updateChecks}
-            onToggle={() => { const next = !updateChecks; setUpdateChecks(next); try { localStorage.setItem("winpod.updateChecks", next ? "1" : "0"); } catch { /* ignore */ } flash(next ? "Automatic update checks on." : "Automatic update checks off."); }} />
+            onToggle={() => saveSettings({ update_checks: !updateChecks }, updateChecks ? "Automatic update checks off." : "Automatic update checks on.")} />
         </div>
       </section>
       <section aria-label="Reset pairing" style={sectionCard}>

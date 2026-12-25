@@ -26,6 +26,33 @@ export interface WinPodAction {
   ts: number; // unix ms (Go lastAction.TS)
 }
 
+export interface WinPodSettings {
+  guard_sensitive_apps: boolean;
+  control_indicator: boolean;
+  keep_awake: boolean;
+  update_checks: boolean;
+  network_mode: string;
+  hostname: string;
+  webhook_url: string;
+  webhook_has_secret: boolean;
+  webhook_apps: string;
+  effective_network_mode: string;
+  effective_hostname: string;
+  restart_needed: boolean;
+}
+
+export type WinPodSettingsUpdate = Partial<{
+  guard_sensitive_apps: boolean;
+  control_indicator: boolean;
+  keep_awake: boolean;
+  update_checks: boolean;
+  network_mode: string;
+  hostname: string;
+  webhook_url: string;
+  webhook_secret: string;
+  webhook_apps: string;
+}>;
+
 export interface WinPodStatus {
   version: string;
   paused: boolean;
@@ -40,6 +67,7 @@ export interface WinPodStatus {
   last_actions: WinPodAction[];
   update: { state: string; current: string; latest: string; message: string } | null;
   sentry: { configured: boolean; state: string; message: string };
+  settings: WinPodSettings;
 }
 
 export type UpdateAction = "check" | "update" | "repair" | "rollback";
@@ -144,6 +172,8 @@ export const rotatePairing = () => post("/api/rotate");
 export const unlockPairing = () => post("/api/unlock");
 export const runUpdate = (action: UpdateAction) => post("/api/update", { action });
 export const clearActivity = () => post("/api/clear-activity");
+export const updateSettings = (update: WinPodSettingsUpdate) => post("/api/settings", update);
+export const testWebhook = () => post("/api/webhook/test");
 
 /* ------------------------------------------------------------------ mock */
 
@@ -200,7 +230,12 @@ let mock: WinPodStatus = {
     latest: "0.5.0",
     message: "A newer WinPod is ready. Updating keeps your pairing and clients.",
   },
-  sentry: { configured: true, state: "ok", message: "Crash reports are reaching Sentry." },
+  sentry: { configured: false, state: "off", message: "Crash reporting is off. Set WINPOD_SENTRY_DSN to opt in." },
+  settings: {
+    guard_sensitive_apps: true, control_indicator: true, keep_awake: true, update_checks: true,
+    network_mode: "funnel", hostname: "winpod", webhook_url: "", webhook_has_secret: false,
+    webhook_apps: "", effective_network_mode: "funnel", effective_hostname: "winpod", restart_needed: false,
+  },
 };
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -254,6 +289,19 @@ async function mockRequest<T>(path: string, init?: RequestInit): Promise<ApiResu
     case "/api/clear-activity":
       mock = { ...mock, last_actions: [] };
       return ok({ ok: true });
+    case "/api/settings": {
+      const { webhook_secret, ...rest } = body as Record<string, unknown>;
+      mock = { ...mock, settings: { ...mock.settings, ...rest,
+        webhook_has_secret: mock.settings.webhook_has_secret || Boolean(webhook_secret) } as WinPodSettings };
+      mock.settings.restart_needed =
+        mock.settings.network_mode !== mock.settings.effective_network_mode ||
+        mock.settings.hostname !== mock.settings.effective_hostname;
+      return ok({ ok: true, settings: mock.settings });
+    }
+    case "/api/webhook/test":
+      return mock.settings.webhook_url
+        ? ok({ ok: true })
+        : { ok: false, status: 502, data: null, error: "No webhook URL saved; add one in Settings first." };
     default:
       return { ok: false, status: 404, data: null, error: "Unknown mock route." };
   }
