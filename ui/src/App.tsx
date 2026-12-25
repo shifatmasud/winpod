@@ -31,6 +31,12 @@ export default function App() {
   const [webhookSecret, setWebhookSecret] = useState("");
   const [webhookAppsDraft, setWebhookAppsDraft] = useState<string | null>(null);
   const [setupDone, setSetupDone] = useState(() => { try { return localStorage.getItem("winpod.setupDone") === "1"; } catch { return false; } });
+  // Progressive disclosure: manual pairing + PC/debug/reset detail
+  // start collapsed; summaries stay visible, one primary leads.
+  const [manualSetupOpen, setManualSetupOpen] = useState(false);
+  const [pcOpen, setPcOpen] = useState(false);
+  const [debugOpen, setDebugOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const updateChecked = useRef(false);
 
@@ -100,6 +106,16 @@ export default function App() {
   const actionRow: React.CSSProperties = { display: 'flex', gap: S.S, flexWrap: 'wrap' };
   const splitRow: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: S.S, padding: `${S.S}px 0` };
   const rowLabel: React.CSSProperties = { color: p.Base.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight };
+  const disclosureToggle = (open: boolean, setOpen: (v: boolean) => void) => (
+    <Button variant="tertiary" size="S" label={open ? "Hide" : "Show"} aria-expanded={open} onClick={() => setOpen(!open)}
+      style={{ height: 'auto', padding: `${S.S}px ${S.XS}px`, margin: `-${S.S}px 0`, color: p.Focus.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
+  );
+  const sectionHeader = (text: string, open: boolean, setOpen: (v: boolean) => void) => (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
+      <h2 style={sectionTitle}>{text}</h2>
+      {disclosureToggle(open, setOpen)}
+    </div>
+  );
   const mcpUrl = status?.mcp_url ?? "—";
   const pairingCode = status ? status.pairing_code.replace(/(\d{3})(\d{3})/, "$1 $2") : "··· ···";
   const lastOutcome = status?.last_actions?.[status.last_actions.length - 1]?.outcome;
@@ -122,15 +138,22 @@ export default function App() {
     { label: "WinPod service", ok: !!status, detail: "Start WinPod on this PC, then check again.", actionLabel: "Check again", onAction: () => void refresh() },
     { label: "Tailscale & Funnel", ok: tailscaleOnline, detail: "Start Tailscale so agents can reach this PC. Sign in if Tailscale asks.", actionLabel: "Check again", onAction: () => void checkFunnel(),
       subProgress: status && !tailscaleOnline ? `Tailscale: ${status.tailscale?.backend_state ?? "offline"}…` : undefined },
-    { label: "Pair a client", ok: (status?.clients.length ?? 0) > 0, detail: "Enter this pairing code on the browser consent page when connecting a new client.",
+    { label: "Pair a client", ok: (status?.clients.length ?? 0) > 0, detail: "Copy the setup prompt into your agent. It will guide you to enter the pairing code on the browser consent page.",
       extra: <div>
-        <div style={actionRow}>
-          <Button variant="primary" size="L" label={copied === "prompt" ? "Copied" : "Copy setup prompt"} onClick={copySetupPrompt} />
-          <Button variant="secondary" size="L" customFill={p.Base.Surface[1]} label={copied === "url" ? "Copied" : "Copy MCP URL"} onClick={() => copy("url", mcpUrl)} />
+        <Button variant="primary" size="L" label={copied === "prompt" ? "Copied" : "Copy setup prompt"} onClick={copySetupPrompt} />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L, marginTop: S.L }}>
+          <span style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight, lineHeight: T.Title.S.lineHeight }}>Pair manually</span>
+          {disclosureToggle(manualSetupOpen, setManualSetupOpen)}
         </div>
-        <div style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, color: p.Base.Content[2], margin: `${S.L}px 0`, overflowWrap: 'anywhere' }}>{mcpUrl}</div>
-        <div style={{ fontFamily: shadeFonts.Readable, fontSize: S['3XL'], lineHeight: `${S['5XL']}px`, fontWeight: T.Title.M.fontWeight, letterSpacing: S.S, color: p.Base.Content[1] }}>{pairingCode}</div>
-        <div style={{ marginTop: S.L }}><Button variant="secondary" size="L" customFill={p.Base.Surface[1]} label={copied === "code" ? "Copied" : "Copy pairing code"} onClick={() => status && copy("code", status.pairing_code)} /></div>
+        {!manualSetupOpen && <p style={{ margin: `${S.XS}px 0 0`, color: p.Base.Content[2], fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight }}>Pairing code and MCP URL, for connecting by hand.</p>}
+        {manualSetupOpen && <div style={{ marginTop: S.L }}>
+          <div style={{ fontFamily: shadeFonts.Readable, fontSize: S['3XL'], lineHeight: `${S['5XL']}px`, fontWeight: T.Title.M.fontWeight, letterSpacing: S.S, color: p.Base.Content[1] }}>{pairingCode}</div>
+          <div style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, color: p.Base.Content[2], margin: `${S.M}px 0`, overflowWrap: 'anywhere' }}>{mcpUrl}</div>
+          <div style={actionRow}>
+            <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={copied === "code" ? "Copied" : "Copy pairing code"} onClick={() => status && copy("code", status.pairing_code)} />
+            <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={copied === "url" ? "Copied" : "Copy MCP URL"} onClick={() => copy("url", mcpUrl)} />
+          </div>
+        </div>}
       </div> },
   ];
   const doneCount = checks.filter(c => c.ok).length;
@@ -177,7 +200,7 @@ export default function App() {
     accessExtra={<div><div style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight }}>Default access</div><p style={{ margin: `${S.XS}px 0 0`, color: p.Base.Content[2], fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight }}>Read + write (full access) by default, like DroidPod. Pick read-only on the consent page when pairing to narrow one agent.</p></div>}
     guard={{ label: "Protect sensitive apps", body: "Blocks screenshots and input while banking, 2FA authenticators, password managers, or wallets are open.", on: settings?.guard_sensitive_apps ?? true, onToggle: () => saveSettings({ guard_sensitive_apps: !(settings?.guard_sensitive_apps ?? true) }, settings?.guard_sensitive_apps ? "Sensitive-app protection off." : "Sensitive-app protection on.") }}
     control={{ label: "Control indicator", body: "The tray icon fills while an agent is in control, so you can see it at a glance.", on: settings?.control_indicator ?? true, onToggle: () => saveSettings({ control_indicator: !(settings?.control_indicator ?? true) }, settings?.control_indicator ? "Control indicator off." : "Control indicator on.") }}
-    screenshots={{ label: "Screenshots", body: "Nothing is captured until a screenshot is requested, and pausing or revoking access turns this off. Typed text is never recorded.", actionLabel: "Check capture", onAction: () => void refresh().then(res => flash(res.ok ? "Capture is ready. Nothing is captured until an agent asks." : "WinPod didn't answer. Start WinPod on this PC.")) }}
+    screenshots={{ label: "Screenshots", body: "Nothing is captured until a screenshot is requested, and pausing or revoking access turns this off. Typed text is never recorded.", actionLabel: "Check WinPod is answering", onAction: () => void refresh().then(res => flash(res.ok ? "WinPod answered. This check took no screenshot — capture only happens when an agent requests one." : "WinPod didn't answer. Start WinPod on this PC.")) }}
     network={{
       value: network,
       options: [{ id: "funnel", title: "Public Funnel" }, { id: "tailnet", title: "Tailnet Only" }],
@@ -210,21 +233,22 @@ export default function App() {
     }}
     settingsExtra={<>
       <section aria-label="PC" style={sectionCard}>
-        <h2 style={sectionTitle}>PC</h2>
-        <p style={sectionBody}>Update and repair run on this PC. Same screen here and in the app.</p>
-        <div style={actionRow}>
+        {sectionHeader("PC", pcOpen, setPcOpen)}
+        <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>Update and repair run on this PC. Same screen here and in the app.</p>
+        {pcOpen && <div style={{ ...actionRow, marginTop: S.L }}>
           <Button variant="primary" size="M" label="Check for update"
             onClick={() => void act(() => runUpdate("check"), "Checked for updates.")} />
           <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Repair"
             onClick={() => void act(() => runUpdate("repair"), "Repair done. Pairing and clients kept.")} />
           <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Roll back"
             onClick={() => void act(() => runUpdate("rollback"), "Rolling back. Pairing and clients kept.")} />
-        </div>
+        </div>}
       </section>
       <section aria-label="Debug console" style={sectionCard}>
-        <h2 style={sectionTitle}>Debug console</h2>
-        <p style={sectionBody}>{paused ? "Paused" : tailscaleOnline ? "Live" : "Offline"} · v{status?.version ?? "—"} · Service {status ? "running" : "stopped"} · RPC {status ? "listening" : "off"} · Control {lastOutcome ?? "unknown"}</p>
-        <p style={sectionBody}>Crash reporting (Sentry): {status?.sentry.state ?? "off"}{status?.sentry.message ? ` — ${status.sentry.message}` : ""}</p>
+        {sectionHeader("Debug console", debugOpen, setDebugOpen)}
+        <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>{paused ? "Paused" : tailscaleOnline ? "Live" : "Offline"} · v{status?.version ?? "—"} · Service {status ? "running" : "stopped"} · RPC {status ? "listening" : "off"} · Control {lastOutcome ?? "unknown"}</p>
+        {debugOpen && <>
+        <p style={{ ...sectionBody, marginTop: S.L }}>Crash reporting (Sentry): {status?.sentry.state ?? "off"}{status?.sentry.message ? ` — ${status.sentry.message}` : ""}</p>
         <h3 style={{ ...sectionTitle, fontSize: T.Title.S.fontSize, lineHeight: T.Title.S.lineHeight, margin: `${S.L}px 0 ${S.S}px` }}>Recent activity</h3>
         {(status?.last_actions ?? []).slice(-30).reverse().map((a, i) => (
           <p key={`${a.ts}-${i}`} style={{ color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.S.fontSize, lineHeight: T.Body.S.lineHeight, margin: `${S.XS}px 0` }}>
@@ -241,12 +265,13 @@ export default function App() {
           <Toggle ariaLabel="Automatic update checks" isOn={updateChecks}
             onToggle={() => saveSettings({ update_checks: !updateChecks }, updateChecks ? "Automatic update checks off." : "Automatic update checks on.")} />
         </div>
+        </>}
       </section>
       <section aria-label="Reset pairing" style={sectionCard}>
-        <h2 style={sectionTitle}>Reset pairing</h2>
-        <p style={sectionBody}>Clears the pairing code and lock, keeps paired clients, then shows a fresh code. Use when pairing is stuck.</p>
-        <Button variant="destructive" size="M" label="Reset pairing"
-          onClick={() => { if (confirm('Reset pairing? Paired clients stay connected and a fresh code is shown.')) void act(async () => { const u = await unlockPairing(); return u.ok ? rotatePairing() : u; }, 'Pairing reset. Fresh code ready.'); }} />
+        {sectionHeader("Reset pairing", resetOpen, setResetOpen)}
+        <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>Clears the pairing code and lock, keeps paired clients, then shows a fresh code. Use when pairing is stuck.</p>
+        {resetOpen && <div style={{ marginTop: S.L }}><Button variant="destructive" size="M" label="Reset pairing"
+          onClick={() => { if (confirm('Reset pairing? Paired clients stay connected and a fresh code is shown.')) void act(async () => { const u = await unlockPairing(); return u.ok ? rotatePairing() : u; }, 'Pairing reset. Fresh code ready.'); }} /></div>}
       </section>
     </>}
   />;
