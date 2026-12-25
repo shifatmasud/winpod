@@ -70,7 +70,6 @@ export type PodShellProps = {
   onCopyCode: () => void;
   onNewCode: () => void;
   newCodeLabel?: string;
-  codeExtra?: React.ReactNode;
   /* Adapter slot inside Access & Protection (scope lives with access). */
   accessExtra?: React.ReactNode;
   mcpUrl: string;
@@ -296,7 +295,6 @@ export default function PodShell(props: PodShellProps) {
             </div>
             <div style={{ fontFamily: shadeFonts.Readable, fontSize: S['3XL'], lineHeight: `${S['5XL']}px`, fontWeight: T.Title.M.fontWeight, letterSpacing: S.S, color: p.Base.Content[1], margin: `${S.M}px 0 0` }}>{props.pairingCode}</div>
             {body(props.pairingHelper)}
-            {props.codeExtra}
             {divider}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
               {label('MCP URL')}
