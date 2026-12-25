@@ -108,12 +108,12 @@ func TestDeviceFlow(t *testing.T) {
 	deviceError(t, s, poll, "invalid_grant")
 	poll.Set("client_id", c.ClientID)
 	status, out := exchange(t, s, poll)
-	if status != 200 || out["scope"] != scopeRead || mcpStatus(t, s, out["access_token"].(string)) != 200 {
+	if status != 200 || out["scope"] != scopeFull || mcpStatus(t, s, out["access_token"].(string)) != 200 {
 		t.Fatal("device token failed")
 	}
 	deviceError(t, s, poll, "expired_token")
 	status, out = exchange(t, s, url.Values{"grant_type": {"refresh_token"}, "client_id": {c.ClientID}, "refresh_token": {out["refresh_token"].(string)}})
-	if status != 200 || out["scope"] != scopeRead {
+	if status != 200 || out["scope"] != scopeFull {
 		t.Fatal("refresh failed")
 	}
 	a.revokeAll()
