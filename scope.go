@@ -47,8 +47,9 @@ func scopeOrder() map[string]int {
 
 // normalizeScope turns a requested scope into what WinPod will grant and
 // show on the consent page. Values it does not know are dropped. A request
-// that names no known scope defaults to read-only: control is only ever
-// granted when it was explicitly requested and the owner approved it.
+// that names no known scope defaults to read+write full access, like
+// DroidPod; the owner still approves on the consent page and can pick
+// read-only there.
 func normalizeScope(raw string) string {
 	order := scopeOrder()
 	seen := map[string]bool{}
@@ -60,7 +61,7 @@ func normalizeScope(raw string) string {
 		}
 	}
 	if len(scopes) == 0 {
-		return scopeRead
+		return scopeFull
 	}
 	for i := 1; i < len(scopes); i++ {
 		for j := i; j > 0 && order[scopes[j]] < order[scopes[j-1]]; j-- {

@@ -20,9 +20,7 @@ export default function App() {
     try { return localStorage.getItem("winpod.themeMode") === "light" ? "light" : "dark"; } catch { return "dark"; }
   });
   const [page, setPage] = useState(params.get("page") === "settings" ? "settings" : "home");
-  const mockSetup = params.get("mock") === "setup" || params.get("mock") === "connected";
-  const mockConnected = params.get("mock") === "connected";
-  const [status, setStatus] = useState<WinPodStatus | null>(mockSetup ? ({ version: "0.13.1", paused: false, pairing_code: "482913", pairing: { failures: 0, locked_for_ms: 0 }, tailscale: { online: mockConnected, backend_state: mockConnected ? "Running" : "Stopped", key_expired: false }, mcp_url: "https://winpod.example.ts.net/mcp", clients: mockConnected ? [{ client_id: "1", client_name: "Muse", created_at: Date.now() - 86_400_000, scopes: ["pc:read", "pc:control"] }] : [], client_count: mockConnected ? 1 : 0, token_count: mockConnected ? 1 : 0, registered_count: 1, update: null, sentry: { configured: false, state: "off", message: "" }, settings: { guard_sensitive_apps: true, control_indicator: true, keep_awake: true, update_checks: true, network_mode: "funnel", hostname: "winpod", webhook_url: "", webhook_has_secret: false, webhook_apps: "", effective_network_mode: "funnel", effective_hostname: "winpod", restart_needed: false }, last_actions: [{ ts: Date.now() - 3_600_000, tool: "pc_snapshot", summary: "", outcome: "ok", took_ms: 42 }, { ts: Date.now() - 7_200_000, tool: "pc_click", summary: "", outcome: "ok", took_ms: 96 }] } as WinPodStatus) : null);
+  const [status, setStatus] = useState<WinPodStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState("");
@@ -48,11 +46,10 @@ export default function App() {
     return res;
   }, []);
   useEffect(() => {
-    if (mockSetup) return;
     void refresh();
     const id = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 5000);
     return () => clearInterval(id);
-  }, [refresh, mockSetup]);
+  }, [refresh]);
   useEffect(() => {
     applyShadeTokens(document.documentElement, mode);
     try { localStorage.setItem("winpod.themeMode", mode); } catch { /* ignore */ }
@@ -61,10 +58,10 @@ export default function App() {
   // open when on; result lands in status.update, never a surprise install.
   const updateChecks = status?.settings.update_checks ?? true;
   useEffect(() => {
-    if (!updateChecks || mockSetup || updateChecked.current) return;
+    if (!updateChecks || updateChecked.current) return;
     updateChecked.current = true;
     void runUpdate("check").then(() => refresh());
-  }, [updateChecks, mockSetup, refresh]);
+  }, [updateChecks, refresh]);
 
   const act = async (run: () => Promise<ApiResult>, okText: string) => {
     const res = await run();
@@ -165,6 +162,7 @@ export default function App() {
     clients={(status?.clients ?? []).map(c => ({ id: c.client_id, name: c.client_name || "Unnamed client", meta: `Paired ${new Date(c.created_at).toLocaleString()}` }))}
     onRevoke={c => void act(() => revokeClient(c.id), `${c.name} revoked.`)}
     onRevokeAll={() => void act(revokeAll, "All clients revoked.")}
+    accessExtra={<div><div style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight }}>Default access</div><p style={{ margin: `${S.XS}px 0 0`, color: p.Base.Content[2], fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight }}>Read + write (full access) by default, like DroidPod. Pick read-only on the consent page when pairing to narrow one agent.</p></div>}
     guard={{ label: "Protect sensitive apps", body: "Blocks screenshots and input while banking, 2FA authenticators, password managers, or wallets are open.", on: settings?.guard_sensitive_apps ?? true, onToggle: () => saveSettings({ guard_sensitive_apps: !(settings?.guard_sensitive_apps ?? true) }, settings?.guard_sensitive_apps ? "Sensitive-app protection off." : "Sensitive-app protection on.") }}
     control={{ label: "Control indicator", body: "The tray icon fills while an agent is in control, so you can see it at a glance.", on: settings?.control_indicator ?? true, onToggle: () => saveSettings({ control_indicator: !(settings?.control_indicator ?? true) }, settings?.control_indicator ? "Control indicator off." : "Control indicator on.") }}
     screenshots={{ label: "Screenshots", body: "Nothing is captured until a screenshot is requested, and pausing or revoking access turns this off. Typed text is never recorded.", actionLabel: "Check capture", onAction: () => void refresh().then(res => flash(res.ok ? "Capture is ready. Nothing is captured until an agent asks." : "WinPod didn't answer. Start WinPod on this PC.")) }}

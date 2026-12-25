@@ -69,13 +69,13 @@ func (a *App) handleDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, secret, sent := clientCredentials(r, form)
-	// The device flow keeps its conservative legacy default - a request
-	// naming no scope is read-only - but otherwise accepts the same scope
+	// The device flow default is read+write full access like DroidPod
+	// (owner approves with the pairing code), and it accepts the same scope
 	// vocabulary as the browser flow, including the fine-grained capability
 	// scopes. Unknown values are rejected rather than silently dropped:
 	// a client that thinks it is narrowing its grant must not end up
 	// holding a wider one because of a typo.
-	scope := scopeRead
+	scope := scopeFull
 	if raw := strings.TrimSpace(form.Get("scope")); raw != "" {
 		order := scopeOrder()
 		for _, s := range strings.Fields(raw) {

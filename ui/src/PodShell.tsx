@@ -71,6 +71,8 @@ export type PodShellProps = {
   onNewCode: () => void;
   newCodeLabel?: string;
   codeExtra?: React.ReactNode;
+  /* Adapter slot inside Access & Protection (scope lives with access). */
+  accessExtra?: React.ReactNode;
   mcpUrl: string;
   urlCopied?: boolean;
   onCopyUrl: () => void;
@@ -330,6 +332,7 @@ export default function PodShell(props: PodShellProps) {
                 </div>
               ))}
             </div>}
+            {props.accessExtra && <>{divider}{props.accessExtra}</>}
             {divider}
             {toggleRow(props.guard)}
             {divider}

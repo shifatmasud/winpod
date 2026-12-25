@@ -11,14 +11,14 @@ import (
 
 func TestNormalizeScope(t *testing.T) {
 	cases := map[string]string{
-		"":                          scopeRead,
+		"":                          scopeFull,
 		"pc:read pc:control":        scopeFull,
 		"pc:control":                "pc:control",
 		"pc:control pc:read":        scopeFull,
 		"pc:read":                   scopeRead,
 		"  pc:read  ":               scopeRead,
 		"pc:read offline_access":    scopeRead,
-		"openid profile":            scopeRead,
+		"openid profile":            scopeFull,
 		"pc:read <b>phone:root</b>": scopeRead,
 		"pc:input":                  "pc:input",
 		"pc:input pc:screen":        "pc:screen pc:input",
@@ -39,8 +39,8 @@ func TestNormalizeScope(t *testing.T) {
 		}
 	}
 	for _, stored := range []string{"", "something-else"} {
-		if scopeAllowsControl(stored) {
-			t.Errorf("stored scope %q allows control; no-scope must default read-only", stored)
+		if !scopeAllowsControl(stored) {
+			t.Errorf("stored scope %q lost control; no-scope defaults full like DroidPod", stored)
 		}
 	}
 }
@@ -251,16 +251,15 @@ func TestScopeIsGrantedShownAndKept(t *testing.T) {
 		t.Fatalf("refreshed read-only token gained control: %v", out)
 	}
 
-	// No scope at all defaults read-only (owner must actively approve
-	// control on the consent page); explicit full request + owner choosing
-	// full on consent keeps full access.
+	// No scope at all defaults read+write full access like DroidPod
+	// (owner approves on consent, read-only still choosable there).
 	{
 		access, _, granted := issue("")
-		if granted != scopeRead {
-			t.Errorf("no-scope granted %q, want read-only %q", granted, scopeRead)
+		if granted != scopeFull {
+			t.Errorf("no-scope granted %q, want full %q", granted, scopeFull)
 		}
-		if _, out := click(access); out["error_code"] != "insufficient_scope" {
-			t.Errorf("no-scope token click: %v, want insufficient_scope", out)
+		if _, out := click(access); out["error_code"] == "insufficient_scope" {
+			t.Errorf("no-scope token click: %v, want let through", out)
 		}
 	}
 	for _, scope := range []string{"pc:read pc:control"} {
