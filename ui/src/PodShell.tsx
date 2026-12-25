@@ -107,7 +107,7 @@ export type PodShellProps = {
   checks: PodCheck[];
   /* One setup first screen, identical in the phone WebView and web
      /owner: shown until every check passes or the owner continues. */
-  setup?: { intro: string; canSkip: boolean; onContinue: () => void;
+  setup?: { intro: string; canSkip: boolean; skipLabel?: string; onContinue: () => void;
     restricted?: { title: string; body: string; actionLabel: string; onAction: () => void };
     tailnetHint?: { text: string; onClick: () => void } };
   settingsExtra?: React.ReactNode;
@@ -266,7 +266,7 @@ export default function PodShell(props: PodShellProps) {
               style={{ width: '100%', height: 'auto', padding: `0 0 0 ${S.XS}px`, marginLeft: -S.XS, justifyContent: 'flex-start', color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight, textAlign: 'left', whiteSpace: 'normal' }}>
               <span style={{ display: 'block', flex: 1, minWidth: 0, whiteSpace: 'normal', textAlign: 'left' }}>{props.setup.tailnetHint.text}</span>
             </Button></div>}
-            {props.setup.canSkip && <div style={{ marginTop: S.L }}>{textLink('Continue without all permissions →', props.setup.onContinue)}</div>}
+            {props.setup.canSkip && <div style={{ marginTop: S.L }}>{textLink(props.setup.skipLabel ?? 'Continue without all permissions →', props.setup.onContinue)}</div>}
           </section>
         </> : page === 'home' ? <>
           <section style={banner(paused || props.offline ? 'warning' : 'success')} aria-label="Status">
