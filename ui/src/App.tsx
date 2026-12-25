@@ -111,22 +111,34 @@ export default function App() {
     `Clients ${status?.clients.length ?? 0} · Sentry ${status?.sentry.state ?? "off"} · update ${status?.update?.state ?? "unknown"}`,
   ].join("\n");
 
+  const scopeLabel = (scopes: string[]) => {
+    if (!scopes.length) return "No scopes recorded";
+    if (scopes.includes("pc:control")) return "Read + write (full access)";
+    const names: Record<string,string> = { "pc:read":"Read only", "pc:screen":"Screen", "pc:input":"Input", "pc:windows":"Windows", "pc:files":"Files", "pc:clipboard":"Clipboard", "pc:processes":"Processes", "pc:system":"System", "pc:ui":"UI tree" };
+    return scopes.map(x => names[x] ?? x).join(" · ");
+  };
+  const copySetupPrompt = () => void copy("prompt", agentSetupPrompt({ device: "my Windows PC", pod: "WinPod", url: mcpUrl, guide: "https://raw.githubusercontent.com/shifatmasud/winpod/main/llms-install.md", tailnet: network === "tailnet", scopes: "pc:read pc:control", statusTool: "pc_status" }));
   const checks = [
     { label: "WinPod service", ok: !!status, detail: "Start WinPod on this PC, then check again.", actionLabel: "Check again", onAction: () => void refresh() },
     { label: "Tailscale & Funnel", ok: tailscaleOnline, detail: "Start Tailscale so agents can reach this PC. Sign in if Tailscale asks.", actionLabel: "Check again", onAction: () => void checkFunnel(),
       subProgress: status && !tailscaleOnline ? `Tailscale: ${status.tailscale?.backend_state ?? "offline"}…` : undefined },
     { label: "Pair a client", ok: (status?.clients.length ?? 0) > 0, detail: "Enter this pairing code on the browser consent page when connecting a new client.",
       extra: <div>
+        <div style={actionRow}>
+          <Button variant="primary" size="L" label={copied === "prompt" ? "Copied" : "Copy setup prompt"} onClick={copySetupPrompt} />
+          <Button variant="secondary" size="L" customFill={p.Base.Surface[1]} label={copied === "url" ? "Copied" : "Copy MCP URL"} onClick={() => copy("url", mcpUrl)} />
+        </div>
+        <div style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, color: p.Base.Content[2], margin: `${S.L}px 0`, overflowWrap: 'anywhere' }}>{mcpUrl}</div>
         <div style={{ fontFamily: shadeFonts.Readable, fontSize: S['3XL'], lineHeight: `${S['5XL']}px`, fontWeight: T.Title.M.fontWeight, letterSpacing: S.S, color: p.Base.Content[1] }}>{pairingCode}</div>
-        <div style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, color: p.Base.Content[2], margin: `${S.XS}px 0 ${S.L}px`, overflowWrap: 'anywhere' }}>{mcpUrl}</div>
-        <Button variant="primary" size="L" label={copied === "code" ? "Copied" : "Copy pairing code"} onClick={() => status && copy("code", status.pairing_code)} />
+        <div style={{ marginTop: S.L }}><Button variant="secondary" size="L" customFill={p.Base.Surface[1]} label={copied === "code" ? "Copied" : "Copy pairing code"} onClick={() => status && copy("code", status.pairing_code)} /></div>
       </div> },
   ];
   const doneCount = checks.filter(c => c.ok).length;
   const setup = !setupDone && doneCount < checks.length ? {
     intro: "Complete these steps once to turn this PC into a standalone MCP server.",
     canSkip: tailscaleOnline,
-    onContinue: () => { setSetupDone(true); try { localStorage.setItem("winpod.setupDone", "1"); } catch { /* ignore */ } flash("Setup skipped. Finish it anytime in Settings."); },
+    skipLabel: "Continue to Home →",
+    onContinue: () => { setSetupDone(true); try { localStorage.setItem("winpod.setupDone", "1"); } catch { /* ignore */ } flash("Continued to Home. Finish setup anytime in Settings → System checks."); },
     tailnetHint: !tailscaleOnline && network !== "tailnet" ? { text: "Want private tailnet-only access instead of Public Funnel? Switch mode in Settings →", onClick: () => setPage("settings") } : undefined,
   } : undefined;
 
@@ -155,11 +167,11 @@ export default function App() {
       hint: agentPromptHint((status?.clients.length ?? 0) > 0, network === "tailnet"),
       label: (status?.clients.length ?? 0) > 0 ? "Copy first prompt" : "Copy setup prompt",
       copied: copied === "prompt",
-      onCopy: () => void copy("prompt", (status?.clients.length ?? 0) > 0
-        ? agentFirstPrompt({ device: "my Windows PC", pod: "WinPod", statusTool: "pc_status", demo: "Calculator" })
-        : agentSetupPrompt({ device: "my Windows PC", pod: "WinPod", url: mcpUrl, guide: "https://raw.githubusercontent.com/shifatmasud/winpod/main/llms-install.md", tailnet: network === "tailnet", scopes: "pc:read pc:control", statusTool: "pc_status" })),
+      onCopy: () => (status?.clients.length ?? 0) > 0
+        ? void copy("prompt", agentFirstPrompt({ device: "my Windows PC", pod: "WinPod", statusTool: "pc_status", demo: "Calculator" }))
+        : copySetupPrompt(),
     }}
-    clients={(status?.clients ?? []).map(c => ({ id: c.client_id, name: c.client_name || "Unnamed client", meta: `Paired ${new Date(c.created_at).toLocaleString()}` }))}
+    clients={(status?.clients ?? []).map(c => ({ id: c.client_id, name: c.client_name || "Unnamed client", meta: `${scopeLabel(c.scopes ?? [])} · Paired ${new Date(c.created_at).toLocaleString()}` }))}
     onRevoke={c => void act(() => revokeClient(c.id), `${c.name} revoked.`)}
     onRevokeAll={() => void act(revokeAll, "All clients revoked.")}
     accessExtra={<div><div style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight }}>Default access</div><p style={{ margin: `${S.XS}px 0 0`, color: p.Base.Content[2], fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight }}>Read + write (full access) by default, like DroidPod. Pick read-only on the consent page when pairing to narrow one agent.</p></div>}
