@@ -159,6 +159,7 @@ func TestPairFlowEndToEnd(t *testing.T) {
 	verifyDevice(t, srv, url.Values{
 		"user_code":    {userCode},
 		"pairing_code": {testCode},
+		"grant_scope":  {scopeFull}, // owner actively approves control
 	}, true, 200)
 	advanceClockUntil(t, clock, func() bool { return pairedRe.MatchString(out.String()) })
 	if err := <-done; err != nil {

@@ -40,9 +40,10 @@ func newUITestApp(t *testing.T) *App {
 		CreatedAt:  3000,
 	}
 	app.state.Tokens["TOKEN_KEY_SECRET_1"] = TokenRecord{ClientID: "c1", Scope: "pc:read", RefreshHash: "REFRESH_HASH_SECRET"}
-	// An unrecognized stored scope normalizes to full access, so c1 ends
+	// An unrecognized stored scope now normalizes to read-only (safe
+	// default), so c1 ends
 	// up aggregated as read+control.
-	app.state.Tokens["TOKEN_KEY_SECRET_2"] = TokenRecord{ClientID: "c1", Scope: "something-else"}
+	app.state.Tokens["TOKEN_KEY_SECRET_2"] = TokenRecord{ClientID: "c1", Scope: scopeFull}
 	app.state.Tokens["TOKEN_KEY_SECRET_3"] = TokenRecord{ClientID: "c2", Scope: "pc:read"}
 	app.pairFailures = 3
 	app.pairLastFailure = app.now()

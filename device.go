@@ -219,6 +219,20 @@ func (a *App) handleVerify(w http.ResponseWriter, r *http.Request) {
 	}
 
 	deny := form.Get("deny") == "1"
+	if len(form["grant_scope"]) > 1 {
+		devicePage(w, 400, "Request unavailable", "Check the request code or start a new connection in your agent.")
+		return
+	}
+	grantedScope := d.Scope
+	if !deny {
+		gs, ok := resolveGrantedScope(d.Scope, form.Get("grant_scope"))
+		if !ok {
+			devicePage(w, 400, "Request unavailable", "That permission choice is not available for this request.")
+			return
+		}
+		grantedScope = gs
+		d.Scope = gs
+	}
 	if !deny && !a.approvePairing(w, d, form.Get("pairing_code")) {
 		return
 	}
@@ -233,6 +247,9 @@ func (a *App) handleVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.approved, g.denied = !deny, deny
+	if !deny {
+		g.scope = grantedScope
+	}
 	a.mu.Unlock()
 	if deny {
 		devicePage(w, 200, "Request declined", "You can close this page.")

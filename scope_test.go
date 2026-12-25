@@ -11,14 +11,14 @@ import (
 
 func TestNormalizeScope(t *testing.T) {
 	cases := map[string]string{
-		"":                          scopeFull,
+		"":                          scopeRead,
 		"pc:read pc:control":        scopeFull,
 		"pc:control":                "pc:control",
 		"pc:control pc:read":        scopeFull,
 		"pc:read":                   scopeRead,
 		"  pc:read  ":               scopeRead,
 		"pc:read offline_access":    scopeRead,
-		"openid profile":            scopeFull,
+		"openid profile":            scopeRead,
 		"pc:read <b>phone:root</b>": scopeRead,
 		"pc:input":                  "pc:input",
 		"pc:input pc:screen":        "pc:screen pc:input",
@@ -33,9 +33,14 @@ func TestNormalizeScope(t *testing.T) {
 	if scopeAllowsControl(scopeRead) {
 		t.Error("a read-only scope allows control")
 	}
-	for _, stored := range []string{"", scopeFull, scopeControl, "something-else"} {
+	for _, stored := range []string{scopeFull, scopeControl} {
 		if !scopeAllowsControl(stored) {
-			t.Errorf("stored scope %q lost control; only an explicit read-only grant may", stored)
+			t.Errorf("stored scope %q lost control", stored)
+		}
+	}
+	for _, stored := range []string{"", "something-else"} {
+		if scopeAllowsControl(stored) {
+			t.Errorf("stored scope %q allows control; no-scope must default read-only", stored)
 		}
 	}
 }
@@ -177,6 +182,9 @@ func TestScopeIsGrantedShownAndKept(t *testing.T) {
 	issue := func(scope string) (access, refresh, granted string) {
 		t.Helper()
 		form := authorizeForm(clientID, testCode)
+		if strings.Contains(scope, scopeControl) {
+			form.Set("grant_scope", scopeFull) // owner actively approves control
+		}
 		if scope == "" {
 			form.Del("scope")
 		} else {
@@ -243,10 +251,19 @@ func TestScopeIsGrantedShownAndKept(t *testing.T) {
 		t.Fatalf("refreshed read-only token gained control: %v", out)
 	}
 
-	// No scope at all, and the scope every current client sends, both keep
-	// full access. The desktop backend is a stub in this test, so a call
-	// that is let through fails later, with another code.
-	for _, scope := range []string{"", "pc:read pc:control"} {
+	// No scope at all defaults read-only (owner must actively approve
+	// control on the consent page); explicit full request + owner choosing
+	// full on consent keeps full access.
+	{
+		access, _, granted := issue("")
+		if granted != scopeRead {
+			t.Errorf("no-scope granted %q, want read-only %q", granted, scopeRead)
+		}
+		if _, out := click(access); out["error_code"] != "insufficient_scope" {
+			t.Errorf("no-scope token click: %v, want insufficient_scope", out)
+		}
+	}
+	for _, scope := range []string{"pc:read pc:control"} {
 		access, _, granted := issue(scope)
 		if granted != scopeFull {
 			t.Errorf("scope %q granted %q, want %q", scope, granted, scopeFull)

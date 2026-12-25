@@ -358,6 +358,11 @@ func renderConsent(w http.ResponseWriter, status int, d consentData) {
 				b.WriteString(`<input type="hidden" name="` + f[0] + `" value="` + esc(f[1]) + `">` + "\n")
 			}
 		}
+		if d.Scope != scopeRead && d.Scope != scopeScreen {
+			b.WriteString(`<fieldset style="border:0;margin:0 0 18px;padding:0"><legend style="font-size:13px;font-weight:600;margin-bottom:8px">Choose what this agent may do</legend>`)
+			b.WriteString(`<label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:0 0 10px"><input type="radio" name="grant_scope" value="` + scopeRead + `" checked style="margin-top:2px;width:18px;height:18px;flex:none;accent-color:#3fb950"><span>Read only — see the screen, cannot click, type or change anything</span></label>`)
+			b.WriteString(`<label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:0"><input type="radio" name="grant_scope" value="` + esc(d.Scope) + `" style="margin-top:2px;width:18px;height:18px;flex:none;accent-color:#3fb950"><span>As requested — ` + esc(d.Scope) + `</span></label></fieldset>`)
+		}
 		b.WriteString(`<label for="pairing_code">Pairing code</label>
 <input type="password" id="pairing_code" name="pairing_code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code" placeholder="000 000" required autofocus>
 <p class="hint">Enter the 6-digit code shown in the WinPod console window on the PC.</p>
@@ -504,6 +509,16 @@ func (a *App) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		renderConsent(w, http.StatusOK, d)
 		return
 	}
+	if len(r.PostForm["grant_scope"]) > 1 {
+		renderConsent(w, http.StatusBadRequest, consentData{Fatal: true, Error: "This request could not be read. Go back to the app you are connecting and start again."})
+		return
+	}
+	granted, ok := resolveGrantedScope(d.Scope, r.PostForm.Get("grant_scope"))
+	if !ok {
+		renderConsent(w, http.StatusBadRequest, consentData{Fatal: true, Error: "That permission choice is not available for this request. Start again and pick read-only or exactly what was requested."})
+		return
+	}
+	d.Scope = granted
 
 	if !a.approvePairing(w, d, r.PostForm.Get("pairing_code")) {
 		return

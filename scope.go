@@ -47,8 +47,8 @@ func scopeOrder() map[string]int {
 
 // normalizeScope turns a requested scope into what WinPod will grant and
 // show on the consent page. Values it does not know are dropped. A request
-// that names no known scope gets full access, which is what a client that
-// sends no scope has always been given.
+// that names no known scope defaults to read-only: control is only ever
+// granted when it was explicitly requested and the owner approved it.
 func normalizeScope(raw string) string {
 	order := scopeOrder()
 	seen := map[string]bool{}
@@ -60,7 +60,7 @@ func normalizeScope(raw string) string {
 		}
 	}
 	if len(scopes) == 0 {
-		return scopeFull
+		return scopeRead
 	}
 	for i := 1; i < len(scopes); i++ {
 		for j := i; j > 0 && order[scopes[j]] < order[scopes[j-1]]; j-- {
@@ -175,4 +175,41 @@ func scopeSummary(scope string) string {
 		return "it can " + parts[0]
 	}
 	return "it can " + strings.Join(parts[:len(parts)-1], ", ") + ", and " + parts[len(parts)-1]
+}
+
+// resolveGrantedScope applies the owner's consent choice: the owner may
+// narrow any request to read-only, keep the requested scope by choosing it
+// explicitly, and can never widen beyond what was requested. No choice
+// (legacy form, missing field) defaults to read-only when the request goes
+// beyond reading, so control always needs an active owner pick.
+func resolveGrantedScope(requested, chosen string) (string, bool) {
+	req := normalizeScope(requested)
+	chosen = strings.TrimSpace(chosen)
+	if chosen == "" {
+		if req == scopeRead || req == scopeScreen {
+			return req, true
+		}
+		return scopeRead, true
+	}
+	if chosen == scopeRead {
+		return scopeRead, true
+	}
+	if normalizeScope(chosen) != chosen {
+		return "", false
+	}
+	// Owner choice must be a subset of the request (pc:control covers all).
+	if !scopeAllowsControl(req) {
+		reqCaps := scopeCapabilities(req)
+		for _, c := range strings.Fields(chosen) {
+			if c == scopeControl {
+				return "", false
+			}
+			for cap := range scopeCapabilities(c) {
+				if !reqCaps[cap] {
+					return "", false
+				}
+			}
+		}
+	}
+	return chosen, true
 }
