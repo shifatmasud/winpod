@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
-<!-- layered: tile / glyph (optical-matched to DroidPod head 117px) / bowl / pill -->
+<!-- layered: tile / head scaled up + offset down / bowl LOCKED perfect untouched / pill -->
 <rect width="192" height="192" rx="42" fill="#ffffff"/>
-<g fill="#101216"><rect x="40" y="36" width="51" height="38" rx="8"/><rect x="40" y="84" width="51" height="38" rx="8"/><rect x="101" y="36" width="51" height="38" rx="8"/><rect x="101" y="84" width="51" height="38" rx="8"/></g>
-<path d="M22 101 Q96 124 170 101 C170 140 140 164 96 164 C52 164 22 140 22 101 Z" fill="#c3c7ce"/>
+<g fill="#101216"><rect x="38" y="50" width="53" height="38" rx="8"/><rect x="38" y="96" width="53" height="38" rx="8"/><rect x="101" y="50" width="53" height="38" rx="8"/><rect x="101" y="96" width="53" height="38" rx="8"/></g>
+<path d="M22 101 Q96 124 170 101 L170 118 Q170 164 124 164 L68 164 Q22 164 22 118 Z" fill="#c3c7ce"/>
 <rect x="82" y="126" width="28" height="11" rx="5.5" fill="#1565c0"/>
 </svg>
