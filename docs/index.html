@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WinPod — your Windows PC, in your agent's hands</title>
+<meta name="description" content="WinPod lets your AI agent see and control a Windows PC over MCP. One tap to install, finish setup in the app, pair your agent.">
+<link rel="icon" href="https://raw.githubusercontent.com/shifatmasud/winpod/main/ui/src/assets/pod-icon-light.png" media="(prefers-color-scheme: light)">
+<link rel="icon" href="https://raw.githubusercontent.com/shifatmasud/winpod/main/ui/src/assets/pod-icon-dark.png" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="WinPod"><meta property="og:description" content="your Windows PC, in your agent's hands">
+<meta property="og:image" content="https://raw.githubusercontent.com/shifatmasud/winpod/main/ui/src/assets/pod-icon-dark.png">
+<style>
+/* Shade-DS tokens: Space 4, Radius 12/16, Height 56, custom 1px inset border. */
+:root{--surface:#FFFFFF;--surface-2:#F5F5F5;--content:#111111;--content-2:#555555;--accent:#0f0f0f;--on-accent:#f0f0f0;--line:rgba(17,17,17,.10);color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--surface:#121212;--surface-2:#1E1E1E;--content:#E0E0E0;--content-2:#AAAAAA;--accent:#f0f0f0;--on-accent:#0f0f0f;--line:rgba(224,224,224,.12);color-scheme:dark}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--surface);color:var(--content);font:400 16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:408px;margin:0 auto;padding:64px 16px 48px;display:flex;flex-direction:column;gap:24px}
+.hero{display:flex;flex-direction:column;gap:16px}
+.hero img{width:64px;height:64px;border-radius:16px}
+h1{font-size:32px;line-height:1.15;font-weight:650;letter-spacing:-.02em}
+.sub{color:var(--content-2)}
+.card{background:var(--surface-2);border-radius:16px;padding:24px;box-shadow:inset 0 0 0 1px var(--line);display:flex;flex-direction:column;gap:16px}
+.btn{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;width:100%;height:56px;border-radius:12px;background:var(--accent);color:var(--on-accent);font-size:16px;font-weight:600;text-decoration:none}
+.btn::after{content:"";position:absolute;inset:0;background:var(--on-accent);opacity:0;transition:opacity 300ms ease-out}
+.btn:hover::after{opacity:.08}.btn:active::after{opacity:.12}
+.meta{color:var(--content-2);font-size:12px;text-align:center}
+ol{list-style:none;display:flex;flex-direction:column;gap:16px;padding:0}
+li{display:flex;gap:12px;align-items:baseline;font-size:14px}
+.n{flex:none;width:24px;height:24px;border-radius:999px;align-self:center;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px var(--line);font-size:12px;color:var(--content-2)}
+li span{color:var(--content-2)}
+.links{display:flex;gap:24px;justify-content:center;font-size:14px}
+.links a{color:var(--content-2);text-decoration:none}.links a:hover{color:var(--content)}
+footer{color:var(--content-2);font-size:12px;text-align:center}
+@media(max-width:480px){main{padding-top:48px}.card{padding:16px}}
+</style></head><body><main>
+<section class="hero">
+<picture><source srcset="https://raw.githubusercontent.com/shifatmasud/winpod/main/ui/src/assets/pod-icon-dark.png" media="(prefers-color-scheme: dark)"><img src="https://raw.githubusercontent.com/shifatmasud/winpod/main/ui/src/assets/pod-icon-light.png" alt="WinPod icon"></picture>
+<h1>WinPod</h1><p class="sub">Your Windows PC, in your agent's hands. Your AI sees the screen, clicks, types — over MCP, with your permission.</p></section>
+<section class="card" id="install">
+<a class="btn" id="install-btn" href="https://github.com/shifatmasud/winpod/releases/latest">Install WinPod</a>
+<p class="meta" id="install-meta">Windows exe · no install · free · open source</p></section>
+<ol><li><span class="n">1</span><p><b>Install</b> <span>— one tap above, run the exe.</span></p></li><li><span class="n">2</span><p><b>Finish setup</b> <span>— the app walks you through it.</span></p></li><li><span class="n">3</span><p><b>Pair your agent</b> <span>— copy the setup prompt from Home. Full access by default, narrow it in Access &amp; Protection.</span></p></li></ol>
+<nav class="links"><a href="https://github.com/shifatmasud/winpod">GitHub</a><a href="https://github.com/shifatmasud/winpod/releases">Releases</a></nav>
+<footer>MIT · free · open source</footer>
+</main><script>fetch("https://api.github.com/repos/shifatmasud/winpod/releases/latest").then(r=>r.ok?r.json():Promise.reject()).then(rel=>{const a=(rel.assets||[]).find(x=>x.name.endsWith(".exe"));if(a){document.getElementById("install-btn").href=a.browser_download_url;document.getElementById("install-meta").textContent=rel.tag_name+" · Windows exe · "+Math.round(a.size/1048576)+" MB · free · open source"}}).catch(()=>{});</script></body></html>
