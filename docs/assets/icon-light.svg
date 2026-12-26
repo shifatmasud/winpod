@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
-<!-- anatomy: head x38-154 L38 R38 top32 bottom148; panes 53 square gap10; bowl exact Droid, pill color only -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><!-- anatomy: head x35-157 L35 R35 top48 width122 square; panes 56 square gap10; bowl exact Droid in front, pill exact Droid shape color only -->
+<defs><clipPath id="above-bowl"><rect width="192" height="101"/></clipPath></defs>
 <rect width="192" height="192" rx="42" fill="#ffffff"/>
-<g fill="#101216"><rect x="38" y="32" width="53" height="53" rx="9"/><rect x="38" y="95" width="53" height="53" rx="9"/><rect x="101" y="32" width="53" height="53" rx="9"/><rect x="101" y="95" width="53" height="53" rx="9"/></g>
+<g clip-path="url(#above-bowl)" fill="#101216"><rect x="35" y="48" width="56" height="56" rx="9"/><rect x="101" y="48" width="56" height="56" rx="9"/><rect x="35" y="114" width="56" height="56" rx="9"/><rect x="101" y="114" width="56" height="56" rx="9"/></g>
 <path d="M21 107 Q21 101 32 101 Q96 121 160 101 Q171 101 171 107 L171 112 A51 51 0 0 1 120 163 L72 163 A51 51 0 0 1 21 112 Z" fill="#c3c7ce"/>
 <rect x="81.75" y="125.625" width="28.5" height="12" rx="6" fill="#1565c0"/>
 </svg>
