@@ -2,7 +2,9 @@ name: release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
     inputs:
       upx:
@@ -48,7 +50,7 @@ jobs:
         run: go run github.com/akavel/rsrc@v0.10.2 -ico icons/winpod/stylized-dark/icon.ico -arch ${{ matrix.goarch }} -o rsrc_windows_${{ matrix.goarch }}.syso
 
       - name: Build
-        run: go build -trimpath -ldflags="-s -w -X main.winpodVersion=${{ github.ref_name }} -X main.updatePublicKeyB64=${{ vars.WINPOD_RELEASE_PUBLIC_KEY_B64 }}" -tags "$env:WINPOD_TAGS" -o winpod.exe .
+        run: go build -trimpath -ldflags="-s -w -X main.winpodVersion=${{ startsWith(github.ref,'refs/tags/') && github.ref_name || format('latest-{0}', github.sha) }} -X main.updatePublicKeyB64=${{ vars.WINPOD_RELEASE_PUBLIC_KEY_B64 }}" -tags "$env:WINPOD_TAGS" -o winpod.exe .
 
       # UPX packs the exe ~3.5x smaller but triggers AV false positives
       # (VirusTotal: 6/69 vendors incl. Microsoft and CrowdStrike flag the
@@ -95,7 +97,7 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
     permissions:
       contents: write # create the release and upload assets
     steps:
@@ -106,6 +108,7 @@ jobs:
           path: dist
 
       - name: Build and sign update manifest
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           TAG: ${{ github.ref_name }}
           WINPOD_RELEASE_SIGNING_KEY_B64: ${{ secrets.WINPOD_RELEASE_SIGNING_KEY_B64 }}
@@ -145,6 +148,10 @@ jobs:
         run: |
           set -e
           ls -la dist/
-          gh release create "$TAG" dist/* \
-            --title "WinPod $TAG" \
-            --generate-notes
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            gh release create "$TAG" dist/* --title "WinPod $TAG" --generate-notes
+          else
+            gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease --title "WinPod latest (main)" --notes "Rolling installer from main. Semver releases are the stable channel."
+            gh release upload latest dist/* --clobber
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null || true
+          fi
