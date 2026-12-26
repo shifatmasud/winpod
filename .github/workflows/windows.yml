@@ -33,6 +33,10 @@ jobs:
         shell: bash
         run: echo "WINPOD_TAGS=$(bash build-tags.sh)" >> "$GITHUB_ENV"
 
+      - name: Embed exe icon (Drive art, Shade Focus pill)
+        shell: bash
+        run: go run github.com/akavel/rsrc@v0.10.2 -ico icons/winpod/flat/icon.ico -arch ${{ matrix.goarch }} -o rsrc_windows_${{ matrix.goarch }}.syso
+
       - name: Build
         run: go build -trimpath -ldflags="-s -w" -tags "$env:WINPOD_TAGS" -o winpod.exe .
 
