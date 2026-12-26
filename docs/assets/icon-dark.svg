@@ -3,5 +3,5 @@
 <rect width="192" height="192" rx="42" fill="#0a0c0f"/>
 <g fill="#f5f7fa"><rect x="38" y="32" width="53" height="53" rx="9"/><rect x="38" y="95" width="53" height="53" rx="9"/><rect x="101" y="32" width="53" height="53" rx="9"/><rect x="101" y="95" width="53" height="53" rx="9"/></g>
 <path d="M21 107 Q21 101 32 101 Q96 121 160 101 Q171 101 171 107 L171 112 A51 51 0 0 1 120 163 L72 163 A51 51 0 0 1 21 112 Z" fill="#343b44"/>
-<rect x="82" y="127" width="28" height="9" rx="4.5" fill="#64b5f6"/>
+<rect x="81.75" y="125.625" width="28.5" height="12" rx="6" fill="#64b5f6"/>
 </svg>
