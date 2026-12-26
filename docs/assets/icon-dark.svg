@@ -2,6 +2,6 @@
 <!-- tile/head square panes no stretch/bowl identical all pods/pill color only -->
 <rect width="192" height="192" rx="42" fill="#0a0c0f"/>
 <g fill="#f5f7fa"><rect x="43" y="22" width="48" height="48" rx="8"/><rect x="43" y="80" width="48" height="48" rx="8"/><rect x="101" y="22" width="48" height="48" rx="8"/><rect x="101" y="80" width="48" height="48" rx="8"/></g>
-<path d="M22 101 Q96 124 170 101 L170 118 Q170 164 124 164 L68 164 Q22 164 22 118 Z" fill="#343b44"/>
-<rect x="82" y="126" width="28" height="11" rx="5.5" fill="#64b5f6"/>
+<path d="M21 107 Q21 101 32 101 Q96 121 160 101 Q171 101 171 107 L171 112 A51 51 0 0 1 120 163 L72 163 A51 51 0 0 1 21 112 Z" fill="#343b44"/>
+<rect x="82" y="127" width="28" height="9" rx="4.5" fill="#64b5f6"/>
 </svg>
