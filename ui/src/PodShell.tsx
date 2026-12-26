@@ -10,7 +10,7 @@ import { diffusedBorderColor, diffusedBorderStrongOpacity, getBorder1px, getBord
    Layout reuses the current DroidPod app EXACTLY:
    header (icon + name | theme toggle + Home/Settings),
    Home: Paused/Live banner + Resume/Pause, alert banner + Fix,
-   Pairing code Copy/New + MCP URL Copy/Share card,
+   Pairing code Copy/New + MCP URL Copy card,
    Access & Protection (clients Revoke All/Revoke, guard toggle,
    control indicator toggle, keep-awake toggle, screenshots row).
    Settings: Network segmented + hostname Save & Restart,
@@ -79,14 +79,17 @@ export type PodShellProps = {
   mcpUrl: string;
   urlCopied?: boolean;
   onCopyUrl: () => void;
-  onShareUrl: () => void;
+  /* Optional: omit where Share would only duplicate Copy. */
+  onShareUrl?: () => void;
   agentPrompt?: PodAgentPrompt;
   clients: PodClient[];
   onRevoke: (client: PodClient) => void;
   onRevokeAll: () => void;
   guard: PodToggleRow;
   control: PodToggleRow;
-  screenshots: { label: string; body: string; actionLabel: string; onAction: () => void };
+  /* actionLabel/onAction optional: omit where a check button would
+     prove nothing (privacy copy alone, no fake capture test). */
+  screenshots: { label: string; body: string; actionLabel?: string; onAction?: () => void };
   homeExtra?: React.ReactNode;
   network: {
     value: string;
@@ -99,6 +102,8 @@ export type PodShellProps = {
     onSaveHostname: () => void;
     /* Platform adapter copy; defaults are the DroidPod wording. */
     saveLabel?: string;
+    /* Disable Save while the hostname is unchanged (no-op click). */
+    saveDisabled?: boolean;
   };
   keepScreen: PodToggleRow;
   webhook: {
@@ -121,7 +126,8 @@ export type PodShellProps = {
   debug?: {
     diagnostics: string;
     copied?: boolean; onCopyDiagnostics: () => void;
-    checkLabel: string; onCheck: () => void;
+    /* Optional: omit where a re-check only repeats auto-refresh. */
+    checkLabel?: string; onCheck?: () => void;
   };
   notice?: string;
   maxWidth?: number;
@@ -180,7 +186,7 @@ export default function PodShell(props: PodShellProps) {
         <div style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight }}>{props.screenshots.label}</div>
         {body(props.screenshots.body)}
       </div>
-      <div style={{ flex: 'none', alignSelf: 'flex-start' }}><Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={props.screenshots.actionLabel} onClick={props.screenshots.onAction} /></div>
+      {props.screenshots.actionLabel && props.screenshots.onAction && <div style={{ flex: 'none', alignSelf: 'flex-start' }}><Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={props.screenshots.actionLabel} onClick={props.screenshots.onAction} /></div>}
     </div>
   );
   const ready = props.checks.filter(c => c.ok).length;
@@ -328,7 +334,7 @@ export default function PodShell(props: PodShellProps) {
                 {label('MCP URL')}
                 <div style={{ display: 'flex', gap: S.L }}>
                   {textLink(props.urlCopied ? 'Copied' : 'Copy', props.onCopyUrl)}
-                  {textLink('Share', props.onShareUrl)}
+                  {props.onShareUrl && textLink('Share', props.onShareUrl)}
                 </div>
               </div>
               <div style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, marginTop: S.S, overflowWrap: 'anywhere' }}>{props.mcpUrl}</div>
@@ -383,7 +389,7 @@ export default function PodShell(props: PodShellProps) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <Input style={{ boxSizing: 'border-box' }} ariaLabel={props.network.hostnameLabel} value={props.network.hostname} onChange={e => props.network.onHostname(e.target.value)} />
               </div>
-              <div style={{ flex: 'none' }}><Button variant="primary" size="M" label={props.network.saveLabel ?? 'Save & Restart'} onClick={props.network.onSaveHostname} /></div>
+              <div style={{ flex: 'none' }}><Button variant="primary" size="M" label={props.network.saveLabel ?? 'Save & Restart'} disabled={props.network.saveDisabled} onClick={props.network.onSaveHostname} /></div>
             </div>
             {props.debug && <>
               {divider}
@@ -392,7 +398,7 @@ export default function PodShell(props: PodShellProps) {
                 <pre aria-label="Diagnostics log" style={{ margin: 0, padding: S.L, borderRadius: R.L, background: p.Base.Surface[1], color: p.Base.Content[2], fontFamily: shadeFonts.Data, fontSize: T.Body.S.fontSize, lineHeight: T.Body.M.lineHeight, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) }}>{props.debug.diagnostics}</pre>
                 <div style={{ display: 'flex', gap: S.M, flexWrap: 'wrap', marginTop: S.M }}>
                   <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={props.debug.copied ? 'Copied' : 'Copy diagnostics'} onClick={props.debug.onCopyDiagnostics} />
-                  <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={props.debug.checkLabel} onClick={props.debug.onCheck} />
+                  {props.debug.checkLabel && props.debug.onCheck && <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={props.debug.checkLabel} onClick={props.debug.onCheck} />}
                 </div>
               </div>}
             </>}
@@ -446,9 +452,8 @@ export default function PodShell(props: PodShellProps) {
               <div style={{ marginTop: S.XS }}>{body(props.webhook.appsHint ?? 'Leave blank to send every app allowed by Sensitive App Guard.')}</div>
               <div style={{ display: 'flex', gap: S.M, marginTop: S.L }}>
                 <div style={{ flex: 1 }}><Button variant="primary" size="L" style={{ width: '100%' }} label="Save" onClick={props.webhook.onSave} /></div>
-                <div style={{ flex: 1 }}><Button variant="outline" size="L" style={{ width: '100%' }} label="Send Test" onClick={props.webhook.onTest} /></div>
+                {props.webhook.status !== 'Off' && <div style={{ flex: 1 }}><Button variant="outline" size="L" style={{ width: '100%' }} label="Send Test" onClick={props.webhook.onTest} /></div>}
               </div>
-              <div style={{ marginTop: S.S }}>{body(props.webhook.note)}</div>
             </>}
           </section>
           {props.settingsExtra}

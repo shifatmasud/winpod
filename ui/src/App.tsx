@@ -36,7 +36,6 @@ export default function App() {
   const [manualSetupOpen, setManualSetupOpen] = useState(false);
   const [pcOpen, setPcOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
-  const [resetOpen, setResetOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const updateChecked = useRef(false);
 
@@ -86,12 +85,6 @@ export default function App() {
     try { await navigator.clipboard.writeText(text); setCopied(key); setTimeout(() => setCopied(""), 2000); }
     catch { flash("Couldn't copy. Select it and copy by hand."); }
   };
-  const checkFunnel = async () => {
-    const res = await refresh();
-    const online = !!(res.ok && res.data?.tailscale?.online);
-    flash(online ? `Funnel is live at ${res.data?.mcp_url ?? mcpUrl}.` : "Funnel is not reachable yet. Start Tailscale on this PC, then check again.");
-  };
-
   const paused = status?.paused ?? false;
   const locked = (status?.pairing.locked_for_ms ?? 0) > 0;
   const tailscaleOnline = !!status?.tailscale?.online;
@@ -122,7 +115,7 @@ export default function App() {
   const diagnostics = [
     `WinPod ${status?.version ?? "—"} · Windows`,
     `UTC · ${new Date().toISOString().replace("T", " ").slice(0, 19)}`,
-    `Local · ${settings?.effective_network_mode === "tailnet" ? "Tailnet Only" : "Public Funnel"} · Paused ${paused ? "Yes" : "No"} · Service ${status ? "Yes" : "No"} · RPC ${status ? "Yes" : "No"}`,
+    `Local · ${settings?.effective_network_mode === "tailnet" ? "Tailnet Only" : "Public Funnel"} · Paused ${paused ? "Yes" : "No"} · Service ${status ? "Yes" : "No"}`,
     `Tailscale · online ${tailscaleOnline ? "Yes" : "No"} · ${status?.tailscale?.backend_state ?? "unknown"}`,
     `Clients ${status?.clients.length ?? 0} · Sentry ${status?.sentry.state ?? "off"} · update ${status?.update?.state ?? "unknown"}`,
   ].join("\n");
@@ -135,8 +128,10 @@ export default function App() {
   };
   const copySetupPrompt = () => void copy("prompt", agentSetupPrompt({ device: "my Windows PC", pod: "WinPod", url: mcpUrl, guide: "https://raw.githubusercontent.com/shifatmasud/winpod/main/llms-install.md", tailnet: network === "tailnet", scopes: "pc:read pc:control", statusTool: "pc_status" }));
   const checks = [
-    { label: "WinPod service", ok: !!status, detail: "Start WinPod on this PC, then check again.", actionLabel: "Check again", onAction: () => void refresh() },
-    { label: "Tailscale & Funnel", ok: tailscaleOnline, detail: "Start Tailscale so agents can reach this PC. Sign in if Tailscale asks.", actionLabel: "Check again", onAction: () => void checkFunnel(),
+    // No "Check again" buttons: status auto-refreshes every 5s, so a
+    // re-check click would prove nothing the page doesn't already do.
+    { label: "WinPod service", ok: !!status, detail: "Start WinPod on this PC. This page checks itself every few seconds." },
+    { label: "Tailscale & Funnel", ok: tailscaleOnline, detail: "Start Tailscale so agents can reach this PC. Sign in if Tailscale asks. This page checks itself every few seconds.",
       subProgress: status && !tailscaleOnline ? `Tailscale: ${status.tailscale?.backend_state ?? "offline"}…` : undefined },
     { label: "Pair a client", ok: (status?.clients.length ?? 0) > 0, detail: "Copy the setup prompt into your agent. It will guide you to enter the pairing code on the browser consent page.",
       extra: <div>
@@ -162,7 +157,6 @@ export default function App() {
     canSkip: tailscaleOnline,
     skipLabel: "Continue to Home →",
     onContinue: () => { setSetupDone(true); try { localStorage.setItem("winpod.setupDone", "1"); } catch { /* ignore */ } flash("Continued to Home. Finish setup anytime in Settings → System checks."); },
-    tailnetHint: !tailscaleOnline && network !== "tailnet" ? { text: "Want private tailnet-only access instead of Public Funnel? Switch mode in Settings →", onClick: () => setPage("settings") } : undefined,
   } : undefined;
 
   return <PodShell
@@ -174,18 +168,17 @@ export default function App() {
       ? "Remote access and webhooks are off until you resume."
       : "Remote access and webhooks are on. Agents can use this PC within granted scopes."}
     onPauseToggle={() => void act(() => setPaused(!paused), paused ? "Resumed. Agents can connect again." : "Paused. All agent calls are refused.")}
-    alert={status && !tailscaleOnline ? { text: "Tailscale is offline.", actionLabel: "Fix", onAction: () => void checkFunnel() } : undefined}
     pairingCode={pairingCode}
     pairingHelper={locked
       ? `Pairing is locked for about ${Math.max(1, Math.ceil((status?.pairing.locked_for_ms ?? 0) / 60000))} more min after wrong codes.`
       : "Enter this code on the browser consent page when connecting a new client."}
     codeCopied={copied === "code"}
     onCopyCode={() => status && copy("code", status.pairing_code)}
+    newCodeLabel={locked ? "Unlock" : "New"}
     onNewCode={() => locked
       ? void act(unlockPairing, "Pairing is unlocked.")
       : void act(rotatePairing, "New pairing code ready.")}
     mcpUrl={mcpUrl} urlCopied={copied === "url"} onCopyUrl={() => copy("url", mcpUrl)}
-    onShareUrl={async () => { try { await navigator.share({ title: "WinPod MCP", url: mcpUrl }); } catch { copy("url", mcpUrl); } }}
     agentPrompt={{
       hint: agentPromptHint((status?.clients.length ?? 0) > 0, network === "tailnet"),
       label: (status?.clients.length ?? 0) > 0 ? "Copy first prompt" : "Copy setup prompt",
@@ -200,13 +193,13 @@ export default function App() {
     accessExtra={<div><div style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight }}>Default access</div><p style={{ margin: `${S.XS}px 0 0`, color: p.Base.Content[2], fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight }}>Read + write (full access) by default, like DroidPod. Pick read-only on the consent page when pairing to narrow one agent.</p></div>}
     guard={{ label: "Protect sensitive apps", body: "Blocks screenshots and input while banking, 2FA authenticators, password managers, or wallets are open.", on: settings?.guard_sensitive_apps ?? true, onToggle: () => saveSettings({ guard_sensitive_apps: !(settings?.guard_sensitive_apps ?? true) }, settings?.guard_sensitive_apps ? "Sensitive-app protection off." : "Sensitive-app protection on.") }}
     control={{ label: "Control indicator", body: "The tray icon fills while an agent is in control, so you can see it at a glance.", on: settings?.control_indicator ?? true, onToggle: () => saveSettings({ control_indicator: !(settings?.control_indicator ?? true) }, settings?.control_indicator ? "Control indicator off." : "Control indicator on.") }}
-    screenshots={{ label: "Screenshots", body: "Nothing is captured until a screenshot is requested, and pausing or revoking access turns this off. Typed text is never recorded.", actionLabel: "Check WinPod is answering", onAction: () => void refresh().then(res => flash(res.ok ? "WinPod answered. This check took no screenshot — capture only happens when an agent requests one." : "WinPod didn't answer. Start WinPod on this PC.")) }}
+    screenshots={{ label: "Screenshots", body: "Nothing is captured until a screenshot is requested, and pausing or revoking access turns this off. Typed text is never recorded." }}
     network={{
       value: network,
       options: [{ id: "funnel", title: "Public Funnel" }, { id: "tailnet", title: "Tailnet Only" }],
       helper: "Public Funnel: for Claude, ChatGPT, Meta Muse · Tailnet Only: private to your Tailscale devices" + (settings?.restart_needed ? " · Saved change applies when WinPod restarts." : ""),
       onChange: id => saveSettings({ network_mode: id }, id === settings?.effective_network_mode ? (id === "funnel" ? "Public Funnel on." : "Tailnet Only on.") : "Saved. Restart WinPod to apply."),
-      hostnameLabel: "Tailscale hostname", hostname, onHostname: setHostnameDraft, saveLabel: "Save",
+      hostnameLabel: "Tailscale hostname", hostname, onHostname: setHostnameDraft, saveLabel: "Save", saveDisabled: hostnameDraft === null || hostname === settings?.hostname,
       onSaveHostname: () => { saveSettings({ hostname }, hostname === settings?.effective_hostname ? "Hostname saved." : `Hostname ${hostname} saved. Restart WinPod to apply.`); setHostnameDraft(null); },
     }}
     keepScreen={{ label: "Keep PC awake while controlling", body: "Keeps this PC awake while an agent is in control. Pause releases it immediately.", on: settings?.keep_awake ?? true, onToggle: () => saveSettings({ keep_awake: !(settings?.keep_awake ?? true) }, settings?.keep_awake ? "Keep awake off." : "Keep awake on.") }}
@@ -228,13 +221,11 @@ export default function App() {
       diagnostics: status ? diagnostics : "Diagnostics unavailable until WinPod answers.",
       copied: copied === 'diag',
       onCopyDiagnostics: () => void copy('diag', diagnostics),
-      checkLabel: "Check Funnel",
-      onCheck: () => void checkFunnel(),
     }}
     settingsExtra={<>
       <section aria-label="PC" style={sectionCard}>
         {sectionHeader("PC", pcOpen, setPcOpen)}
-        <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>Update and repair run on this PC. Same screen here and in the app.</p>
+        <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>Update and repair run on this PC.</p>
         {pcOpen && <div style={{ ...actionRow, marginTop: S.L }}>
           <Button variant="primary" size="M" label="Check for update"
             onClick={() => void act(() => runUpdate("check"), "Checked for updates.")} />
@@ -246,7 +237,7 @@ export default function App() {
       </section>
       <section aria-label="Debug console" style={sectionCard}>
         {sectionHeader("Debug console", debugOpen, setDebugOpen)}
-        <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>{paused ? "Paused" : tailscaleOnline ? "Live" : "Offline"} · v{status?.version ?? "—"} · Service {status ? "running" : "stopped"} · RPC {status ? "listening" : "off"} · Control {lastOutcome ?? "unknown"}</p>
+        <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>{paused ? "Paused" : tailscaleOnline ? "Live" : "Offline"} · v{status?.version ?? "—"} · Service {status ? "running" : "stopped"} · Control {lastOutcome ?? "unknown"}</p>
         {debugOpen && <>
         <p style={{ ...sectionBody, marginTop: S.L }}>Crash reporting (Sentry): {status?.sentry.state ?? "off"}{status?.sentry.message ? ` — ${status.sentry.message}` : ""}</p>
         <h3 style={{ ...sectionTitle, fontSize: T.Title.S.fontSize, lineHeight: T.Title.S.lineHeight, margin: `${S.L}px 0 ${S.S}px` }}>Recent activity</h3>
@@ -266,12 +257,6 @@ export default function App() {
             onToggle={() => saveSettings({ update_checks: !updateChecks }, updateChecks ? "Automatic update checks off." : "Automatic update checks on.")} />
         </div>
         </>}
-      </section>
-      <section aria-label="Reset pairing" style={sectionCard}>
-        {sectionHeader("Reset pairing", resetOpen, setResetOpen)}
-        <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>Clears the pairing code and lock, keeps paired clients, then shows a fresh code. Use when pairing is stuck.</p>
-        {resetOpen && <div style={{ marginTop: S.L }}><Button variant="destructive" size="M" label="Reset pairing"
-          onClick={() => { if (confirm('Reset pairing? Paired clients stay connected and a fresh code is shown.')) void act(async () => { const u = await unlockPairing(); return u.ok ? rotatePairing() : u; }, 'Pairing reset. Fresh code ready.'); }} /></div>}
       </section>
     </>}
   />;
