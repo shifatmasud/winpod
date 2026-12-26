@@ -45,7 +45,7 @@ jobs:
           if (-not $env:WINPOD_RELEASE_PUBLIC_KEY_B64) { Write-Error "WINPOD_RELEASE_PUBLIC_KEY_B64 variable is required for tag releases"; exit 1 }
       - name: Embed exe icon (Drive art, Shade Focus pill)
         shell: bash
-        run: go run github.com/akavel/rsrc@v0.10.2 -ico icons/winpod/flat/icon.ico -arch ${{ matrix.goarch }} -o rsrc_windows_${{ matrix.goarch }}.syso
+        run: go run github.com/akavel/rsrc@v0.10.2 -ico icons/winpod/stylized-dark/icon.ico -arch ${{ matrix.goarch }} -o rsrc_windows_${{ matrix.goarch }}.syso
 
       - name: Build
         run: go build -trimpath -ldflags="-s -w -X main.winpodVersion=${{ github.ref_name }} -X main.updatePublicKeyB64=${{ vars.WINPOD_RELEASE_PUBLIC_KEY_B64 }}" -tags "$env:WINPOD_TAGS" -o winpod.exe .

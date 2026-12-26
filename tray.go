@@ -31,13 +31,15 @@ package main
 //     console, you asked to see it - but a manual-mode user hide sticks
 //     exactly like a supervised one.
 //
-// The icon reflects connection state: hollow ring while idle, filled disc
-// while an agent is active. "Connected" is recent authenticated activity -
+// The icon is the stylized dark app icon (outside opened UI); a blue dot
+// marks active connection, no dot while idle. "Connected" is recent authenticated activity -
 // MCP here is stateless POST-per-call, and an active agent is chatty, so a
 // short activity window separates use from mere pairing.
 
 import (
-	"math"
+	"bytes"
+	_ "embed"
+	"image/png"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -284,75 +286,40 @@ func registerTrayController(c *trayController) {
 	trayCtlMu.Unlock()
 }
 
-// renderIconPixels draws the tray glyph into a size x size BGRA buffer.
-// Everything is supersampled 4x and box-downsampled, so edges read clean at
-// small tray sizes rather than stair-stepped.
+//go:embed tray-icon.png
+var trayIconPNG []byte
+
+// renderIconPixels returns the stylized dark app icon as BGRA, with a blue
+// status dot bottom-right while an agent is active.
 func renderIconPixels(connected bool, size int) []byte {
-	const ss = 4
-	big := size * ss
-	type px struct{ r, g, b, a uint8 }
-	canvas := make([]px, big*big)
-
-	center := float64(big) / 2
-	unit := float64(big) / 32 // one 32x32 pixel in supersampled units
-
-	// Band layout in 32px units: outline 12.5-14, glyph body 8.5-12.5 for the
-	// filled disc; ring body 8.5-12.5 with the hole inside 8.5 for idle.
-	fill := func(x, y int, c px) { canvas[y*big+x] = c }
-	var body px
-	if connected {
-		// A saturated blue: reads as "active" at a glance and stays
-		// visible on both taskbar themes.
-		body = px{0x24, 0x76, 0xF2, 0xFF}
-	} else {
-		body = px{0xFF, 0xFF, 0xFF, 0xFF}
-	}
-	outline := px{0x18, 0x1A, 0x20, 0xFF}
-
-	for y := 0; y < big; y++ {
-		for x := 0; x < big; x++ {
-			dx := float64(x) + 0.5 - center
-			dy := float64(y) + 0.5 - center
-			d := math.Sqrt(dx*dx+dy*dy) / unit
-			switch {
-			case d > 14.5:
-				// transparent
-			case d > 12.5:
-				fill(x, y, outline)
-			case connected:
-				fill(x, y, body)
-			case d > 8.5:
-				fill(x, y, body) // the ring band
-			case d > 7:
-				fill(x, y, outline) // inner edge of the ring
-			}
-		}
-	}
-
-	// Box downsample to size x size BGRA. Colors accumulate premultiplied
-	// so a half-covered edge pixel keeps both its coverage and its hue.
 	out := make([]byte, size*size*4)
-	cells := uint32(ss * ss)
+	img, err := png.Decode(bytes.NewReader(trayIconPNG))
+	if err != nil {
+		return out
+	}
+	b := img.Bounds()
 	for y := 0; y < size; y++ {
 		for x := 0; x < size; x++ {
-			var r, g, b, a uint32
-			for sy := 0; sy < ss; sy++ {
-				for sx := 0; sx < ss; sx++ {
-					p := canvas[(y*ss+sy)*big+x*ss+sx]
-					r += uint32(p.r) * uint32(p.a)
-					g += uint32(p.g) * uint32(p.a)
-					b += uint32(p.b) * uint32(p.a)
-					a += uint32(p.a)
+			sx := b.Min.X + x*b.Dx()/size
+			sy := b.Min.Y + y*b.Dy()/size
+			r, g, bl, a := img.At(sx, sy).RGBA()
+			i := (y*size + x) * 4
+			out[i+0] = uint8(bl >> 8)
+			out[i+1] = uint8(g >> 8)
+			out[i+2] = uint8(r >> 8)
+			out[i+3] = uint8(a >> 8)
+		}
+	}
+	if connected {
+		cx, cy, rad := size*3/4, size*3/4, size/6
+		for y := 0; y < size; y++ {
+			for x := 0; x < size; x++ {
+				dx, dy := x-cx, y-cy
+				if dx*dx+dy*dy <= rad*rad {
+					i := (y*size + x) * 4
+					out[i+0], out[i+1], out[i+2], out[i+3] = 0xF2, 0x76, 0x24, 0xFF
 				}
 			}
-			i := (y*size + x) * 4
-			if a > 0 {
-				out[i+0] = uint8(b / a)
-				out[i+1] = uint8(g / a)
-				out[i+2] = uint8(r / a)
-			}
-			// Coverage: a is the sum of per-cell alphas (0..255*cells).
-			out[i+3] = uint8(a / cells)
 		}
 	}
 	return out

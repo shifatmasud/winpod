@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <clipPath id="wp-dark-tile-clip">
+      <rect width="1024" height="1024" rx="230"/>
+    </clipPath>
+    <clipPath id="wp-dark-above-bowl">
+      <rect x="0" y="0" width="1024" height="640"/>
+    </clipPath>
+    <clipPath id="wp-dark-bowl-clip">
+      <path d="M112 568 C112 762 242 876 424 876 L600 876 C782 876 912 762 912 568 C912 536 878 524 842 546 C716 602 308 602 182 546 C146 524 112 536 112 568 Z"/>
+    </clipPath>
+    <linearGradient id="wp-dark-tile-bg" gradientUnits="userSpaceOnUse" x1="160" y1="60" x2="860" y2="960">
+      <stop offset="0%" stop-color="#242936"/>
+      <stop offset="55%" stop-color="#171B24"/>
+      <stop offset="100%" stop-color="#0E1016"/>
+    </linearGradient>
+    <radialGradient id="wp-dark-sh-wide" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#05070C" stop-opacity="0.2200"/>
+      <stop offset="18%" stop-color="#05070C" stop-opacity="0.1945"/>
+      <stop offset="36%" stop-color="#05070C" stop-opacity="0.1344"/>
+      <stop offset="56%" stop-color="#05070C" stop-opacity="0.0668"/>
+      <stop offset="76%" stop-color="#05070C" stop-opacity="0.0245"/>
+      <stop offset="90%" stop-color="#05070C" stop-opacity="0.0101"/>
+      <stop offset="100%" stop-color="#05070C" stop-opacity="0.0000"/>
+    </radialGradient>
+    <radialGradient id="wp-dark-sh-mid" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#05070C" stop-opacity="0.3000"/>
+      <stop offset="18%" stop-color="#05070C" stop-opacity="0.2670"/>
+      <stop offset="36%" stop-color="#05070C" stop-opacity="0.1881"/>
+      <stop offset="56%" stop-color="#05070C" stop-opacity="0.0970"/>
+      <stop offset="76%" stop-color="#05070C" stop-opacity="0.0375"/>
+      <stop offset="90%" stop-color="#05070C" stop-opacity="0.0162"/>
+      <stop offset="100%" stop-color="#05070C" stop-opacity="0.0000"/>
+    </radialGradient>
+    <radialGradient id="wp-dark-sh-core" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#05070C" stop-opacity="0.4200"/>
+      <stop offset="18%" stop-color="#05070C" stop-opacity="0.3762"/>
+      <stop offset="36%" stop-color="#05070C" stop-opacity="0.2703"/>
+      <stop offset="56%" stop-color="#05070C" stop-opacity="0.1446"/>
+      <stop offset="76%" stop-color="#05070C" stop-opacity="0.0589"/>
+      <stop offset="90%" stop-color="#05070C" stop-opacity="0.0267"/>
+      <stop offset="100%" stop-color="#05070C" stop-opacity="0.0000"/>
+    </radialGradient>
+    <radialGradient id="wp-dark-head-grad" gradientUnits="userSpaceOnUse" cx="390" cy="280" r="480">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="48%" stop-color="#EEF2F8"/>
+      <stop offset="100%" stop-color="#C4CEDE"/>
+    </radialGradient>
+    <linearGradient id="wp-dark-head-ao" gradientUnits="userSpaceOnUse" x1="512" y1="450" x2="512" y2="610">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="48%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="78%" stop-color="#000000" stop-opacity="0.105"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.300"/>
+    </linearGradient>
+    <radialGradient id="wp-dark-bowl-grad" gradientUnits="userSpaceOnUse" cx="420" cy="560" r="490">
+      <stop offset="0%" stop-color="#5A6479"/>
+      <stop offset="36%" stop-color="#3E4658"/>
+      <stop offset="74%" stop-color="#29303E"/>
+      <stop offset="100%" stop-color="#191D27"/>
+    </radialGradient>
+    <linearGradient id="wp-dark-bowl-sides" gradientUnits="userSpaceOnUse" x1="112" y1="700" x2="912" y2="700">
+      <stop offset="0%" stop-color="#090B10" stop-opacity="0.240"/>
+      <stop offset="14%" stop-color="#090B10" stop-opacity="0.067"/>
+      <stop offset="28%" stop-color="#090B10" stop-opacity="0"/>
+      <stop offset="72%" stop-color="#090B10" stop-opacity="0"/>
+      <stop offset="86%" stop-color="#090B10" stop-opacity="0.084"/>
+      <stop offset="100%" stop-color="#090B10" stop-opacity="0.288"/>
+    </linearGradient>
+    <linearGradient id="wp-dark-bowl-rim-sheen" gradientUnits="userSpaceOnUse" x1="512" y1="534" x2="512" y2="636">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.240"/>
+      <stop offset="32%" stop-color="#FFFFFF" stop-opacity="0.091"/>
+      <stop offset="68%" stop-color="#FFFFFF" stop-opacity="0.019"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="wp-dark-bowl-bounce" cx="50%" cy="100%" r="58%">
+      <stop offset="0%" stop-color="#66728B" stop-opacity="0.3400"/>
+      <stop offset="18%" stop-color="#66728B" stop-opacity="0.3065"/>
+      <stop offset="36%" stop-color="#66728B" stop-opacity="0.2246"/>
+      <stop offset="56%" stop-color="#66728B" stop-opacity="0.1246"/>
+      <stop offset="76%" stop-color="#66728B" stop-opacity="0.0536"/>
+      <stop offset="90%" stop-color="#66728B" stop-opacity="0.0255"/>
+      <stop offset="100%" stop-color="#66728B" stop-opacity="0.0000"/>
+    </radialGradient>
+    <radialGradient id="wp-dark-led-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#2B92FF" stop-opacity="0.5200"/>
+      <stop offset="18%" stop-color="#2B92FF" stop-opacity="0.4628"/>
+      <stop offset="36%" stop-color="#2B92FF" stop-opacity="0.3261"/>
+      <stop offset="56%" stop-color="#2B92FF" stop-opacity="0.1682"/>
+      <stop offset="76%" stop-color="#2B92FF" stop-opacity="0.0650"/>
+      <stop offset="90%" stop-color="#2B92FF" stop-opacity="0.0282"/>
+      <stop offset="100%" stop-color="#2B92FF" stop-opacity="0.0000"/>
+    </radialGradient>
+    <linearGradient id="wp-dark-bezel" gradientUnits="userSpaceOnUse" x1="512" y1="664" x2="512" y2="740">
+      <stop offset="0%" stop-color="#07090C" stop-opacity="0.450"/>
+      <stop offset="50%" stop-color="#07090C" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#6D7991" stop-opacity="0.383"/>
+    </linearGradient>
+    <linearGradient id="wp-dark-pill-grad" gradientUnits="userSpaceOnUse" x1="512" y1="670" x2="512" y2="734">
+      <stop offset="0%" stop-color="#8ACCFF"/>
+      <stop offset="48%" stop-color="#2B92FF"/>
+      <stop offset="100%" stop-color="#0064EB"/>
+    </linearGradient>
+    <radialGradient id="wp-dark-pill-sheen" cx="50%" cy="22%" r="60%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.52"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g id="background">
+    <rect width="1024" height="1024" rx="230" fill="url(#wp-dark-tile-bg)"/>
+  </g>
+  <g id="foreground">
+    <g id="bowl-shadow" clip-path="url(#wp-dark-tile-clip)">
+      <ellipse cx="520" cy="892" rx="445" ry="128" fill="url(#wp-dark-sh-wide)"/>
+      <ellipse cx="516" cy="882" rx="335" ry="78" fill="url(#wp-dark-sh-mid)"/>
+      <ellipse cx="512" cy="874" rx="218" ry="32" fill="url(#wp-dark-sh-core)"/>
+    </g>
+    <g id="head" clip-path="url(#wp-dark-above-bowl)">
+      <rect x="182" y="178" width="312" height="312" rx="48" fill="url(#wp-dark-head-grad)"/>
+      <rect x="182" y="178" width="312" height="312" rx="48" fill="url(#wp-dark-head-ao)"/>
+      <rect x="530" y="178" width="312" height="312" rx="48" fill="url(#wp-dark-head-grad)"/>
+      <rect x="530" y="178" width="312" height="312" rx="48" fill="url(#wp-dark-head-ao)"/>
+      <rect x="182" y="526" width="312" height="312" rx="48" fill="url(#wp-dark-head-grad)"/>
+      <rect x="182" y="526" width="312" height="312" rx="48" fill="url(#wp-dark-head-ao)"/>
+      <rect x="530" y="526" width="312" height="312" rx="48" fill="url(#wp-dark-head-grad)"/>
+      <rect x="530" y="526" width="312" height="312" rx="48" fill="url(#wp-dark-head-ao)"/>
+    </g>
+    <g id="bowl">
+      <path d="M112 568 C112 762 242 876 424 876 L600 876 C782 876 912 762 912 568 C912 536 878 524 842 546 C716 602 308 602 182 546 C146 524 112 536 112 568 Z" fill="url(#wp-dark-bowl-grad)"/>
+      <g clip-path="url(#wp-dark-bowl-clip)">
+        <rect x="112" y="520" width="800" height="360" fill="url(#wp-dark-bowl-sides)"/>
+        <path d="M112 568 C112 536 146 524 182 546 C308 602 716 602 842 546 C878 524 912 536 912 568 L912 630 C716 670 308 670 112 630 Z" fill="url(#wp-dark-bowl-rim-sheen)"/>
+        <ellipse cx="512" cy="884" rx="330" ry="74" fill="url(#wp-dark-bowl-bounce)"/>
+        <ellipse cx="512" cy="702" rx="184" ry="96" fill="url(#wp-dark-led-glow)"/>
+      </g>
+    </g>
+    <g id="pill">
+      <rect x="432" y="666" width="160" height="72" rx="36" fill="url(#wp-dark-bezel)"/>
+      <rect x="436" y="670" width="152" height="64" rx="32" fill="url(#wp-dark-pill-grad)"/>
+      <rect x="442" y="672" width="140" height="44" rx="22" fill="url(#wp-dark-pill-sheen)"/>
+    </g>
+  </g>
+</svg>
