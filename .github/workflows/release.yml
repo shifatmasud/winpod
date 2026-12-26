@@ -149,9 +149,9 @@ jobs:
           set -e
           ls -la dist/
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            gh release create "$TAG" dist/* --title "WinPod $TAG" --generate-notes
+            gh release create --repo "$GITHUB_REPOSITORY" "$TAG" dist/* --title "WinPod $TAG" --generate-notes
           else
-            gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease --title "WinPod latest (main)" --notes "Rolling installer from main. Semver releases are the stable channel."
-            gh release upload latest dist/* --clobber
+            gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create --repo "$GITHUB_REPOSITORY" latest --prerelease --title "WinPod latest (main)" --notes "Rolling installer from main. Semver releases are the stable channel."
+            gh release upload latest --repo "$GITHUB_REPOSITORY" dist/* --clobber
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null || true
           fi
