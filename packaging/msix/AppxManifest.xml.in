@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  WinPod Microsoft Store (MSIX) manifest template.
+  Placeholders are filled by build-msix.ps1 from Partner Center identity values
+  (Products > WinPod > Product management > Product identity) after the app
+  name is reserved. Never invent these values: the Store rejects packages
+  whose Identity Name/Publisher do not match the reserved product.
+    __IDENTITY_NAME__       e.g. 12345ShifatMasud.WinPod
+    __PUBLISHER__           e.g. CN=12345678-1234-1234-1234-123456789012
+    __PUBLISHER_DISPLAY__   e.g. Shifat Masud
+    __VERSION__             four-part, e.g. 0.2.0.0 (last part must be 0 for Store)
+    __ARCH__                x64 or arm64
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  IgnorableNamespaces="uap rescap desktop">
+
+  <Identity
+    Name="__IDENTITY_NAME__"
+    Publisher="__PUBLISHER__"
+    Version="__VERSION__"
+    ProcessorArchitecture="__ARCH__" />
+
+  <Properties>
+    <DisplayName>WinPod</DisplayName>
+    <PublisherDisplayName>__PUBLISHER_DISPLAY__</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="WinPod"
+      Executable="winpod.exe"
+      EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="WinPod"
+        Description="Let your AI agent see and drive your own Windows PC over MCP, with pairing, scopes, pause and revoke."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png"
+                         Square310x310Logo="Assets\Square310x310Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- `winpod` on PATH for MCP stdio clients -->
+        <uap:Extension Category="windows.appExecutionAlias"
+                       Executable="winpod.exe"
+                       EntryPoint="Windows.FullTrustApplication">
+          <uap:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="winpod.exe" />
+          </uap:AppExecutionAlias>
+        </uap:Extension>
+        <!-- Optional at-logon start; user can disable in Settings > Apps > Startup.
+             Replaces the unpackaged scheduled-task autostart inside MSIX. -->
+        <desktop:Extension Category="windows.startupTask"
+                           Executable="winpod.exe"
+                           EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="WinPodAutostart" Enabled="false"
+                               DisplayName="WinPod" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- Full-trust Win32: WinPod drives the owner's desktop (screenshot/input/UIA)
+         in the owner's session. This restricted capability needs a written
+         justification in Partner Center (see README.md in this folder). -->
+    <rescap:Capability Name="runFullTrust" />
+    <Capability Name="internetClient" />
+    <Capability Name="privateNetworkClientServer" />
+  </Capabilities>
+</Package>
