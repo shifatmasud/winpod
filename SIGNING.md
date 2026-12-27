@@ -1,6 +1,6 @@
 # Code signing policy
 
-Free code signing provided by SignPath.io, certificate by SignPath Foundation (application in preparation; current releases are unsigned until approval).
+Free code signing provided by SignPath.io, certificate by SignPath Foundation (application submitted 2026-12-26 and in review; current releases are unsigned until approval).
 
 - Author/reviewer/approver: Shifat Masud (https://github.com/shifatmasud), maintainer. MFA required for all team members.
 - Only WinPod binaries built from this repository in GitHub Actions are signed. Every release needs manual approval before signing.
