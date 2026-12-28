@@ -232,7 +232,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
       left,
       width,
       backgroundColor: theme.Color.Base.Surface[1],
-      border: 'none',
+      borderStyle: 'none', borderWidth: 0,
       boxShadow: `${theme.border.getBorder1px(theme.Color.Base.Surface[3]).boxShadow}, ${theme.effects['Effect.Shadow.Drop.2']}`,
       borderRadius: theme.radius['Radius.S'],
       zIndex: 1000,
