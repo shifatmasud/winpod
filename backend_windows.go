@@ -816,6 +816,8 @@ func platformClick(x, y int, button string, double bool) error {
 	default:
 		return notSent("invalid_argument", "button must be left, right or middle")
 	}
+	agentOverlayShow(x, y)
+
 	if r, _, errno := procSetCursorPos.Call(uintptr(int32(x)), uintptr(int32(y))); r == 0 {
 		return notSent("input_failed", "SetCursorPos(%d,%d) failed: %v", x, y, errno)
 	}
@@ -844,7 +846,9 @@ func platformScroll(x, y, delta int, horizontal bool) error {
 		if !pointInPrimaryScreen(x, y, w, h) {
 			return notSent("invalid_argument", "scroll coordinates %d,%d are outside the primary display (%dx%d)", x, y, w, h)
 		}
-		if r, _, errno := procSetCursorPos.Call(uintptr(int32(x)), uintptr(int32(y))); r == 0 {
+		agentOverlayShow(x, y)
+
+	if r, _, errno := procSetCursorPos.Call(uintptr(int32(x)), uintptr(int32(y))); r == 0 {
 			return notSent("input_failed", "SetCursorPos(%d,%d) failed: %v", x, y, errno)
 		}
 		time.Sleep(30 * time.Millisecond)
@@ -860,6 +864,8 @@ func platformScroll(x, y, delta int, horizontal bool) error {
 // and any script. Newlines become Enter and tabs become Tab, since a literal
 // control character is not what a text field expects.
 func platformType(text string) error {
+
+	agentOverlayShowCursor()
 	const chunkSize = 512
 	inputs := make([]input, 0, chunkSize)
 	flush := func() error {
@@ -1027,6 +1033,8 @@ func shellOpen(target, params string) error {
 }
 
 func platformOpenApp(app string) error {
+
+	agentOverlayShowCursor()
 	// "notepad", "chrome" and full paths all resolve through the shell.
 	exe, params := splitAppCommand(app)
 	err := shellOpen(exe, params)
@@ -1049,6 +1057,10 @@ func platformOpenURL(url string) error {
 // The bitmap is captured at the returned image size rather than materializing
 // full-resolution pixel buffers and resizing them afterwards.
 func platformScreenshot(maxWidth, quality int) (map[string]any, error) {
+
+	agentOverlaySuppress(true)
+
+	defer agentOverlaySuppress(false)
 	w, h := screenSize()
 	if w <= 0 || h <= 0 {
 		return nil, notSent("screen_off", "no primary display was found")
