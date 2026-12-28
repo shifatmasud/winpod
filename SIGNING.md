@@ -22,3 +22,19 @@ hashes published with each GitHub release.
   and the submission plan live in `packaging/msix/`.
 - Paid routes (Azure Artifact Signing, Certum Open Source, OV certificates)
   are parked: WinPod is free-only until that changes.
+
+## No-ID install channels (live / in review)
+
+Package-manager and script downloads typically carry no Mark-of-the-Web, so
+the SmartScreen prompt is usually avoided; hashes stay pinned. Honest limit:
+Smart App Control in On mode can still block any unsigned exe — only a
+trusted signature or Store re-signing fixes that.
+
+- **PowerShell one-liner (live):** `irm https://winpod.starfall.page/install.ps1 | iex`
+  — pinned v0.2.0, SHA-256 verified before install, no admin.
+- **winget:** `ShifatMasud.WinPod` 0.2.0 submitted to microsoft/winget-pkgs
+  (PR #518822); validation passed, awaiting one moderator approval.
+  After merge: `winget install ShifatMasud.WinPod`.
+- **Scoop / Chocolatey:** manifests prepared; Scoop Extras needs ~100 stars /
+  50 forks before an honest submission, Chocolatey needs a Windows pack +
+  install test. Neither is claimed as submitted yet.
