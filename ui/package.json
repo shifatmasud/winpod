@@ -5,7 +5,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
-  "description": "WinPod owner UI \u2014 loopback-only single page, exact Shade-DS components (MIT, Shifat Masud).",
+  "description": "WinPod owner UI — loopback-only single page, exact Shade-DS components (MIT, Shifat Masud).",
   "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -18,6 +18,7 @@
   "scripts": {
     "build": "tsc -b && vite build",
     "check": "node scripts/check-tokens.mjs && npm run lint:ds",
+    "design-lint": "cd .. && node scripts/design-lint.test.mjs && node scripts/design-lint.mjs",
     "dev": "vite",
     "preview": "vite preview",
     "lint:ds": "node scripts/lint-design-system.mjs --self-test && node scripts/lint-design-system.mjs"
