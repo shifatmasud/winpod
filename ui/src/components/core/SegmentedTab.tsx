@@ -8,7 +8,8 @@
  *   (exact Shade-DS Theme.tsx tokens + sound service, already in Starfall).
  * - Plain CSS borders replaced with Theme.tsx custom getBorder1px technique
  *   (standing rule: no CSS borders, Theme.tsx custom ones only).
- * - Optional `layoutId` prop (default upstream "segmented-tab-active") so
+ * - Optional `layoutId` prop; default is useId-namespaced
+ *   (`segmented-tab-active-${instanceId}`, upstream Shade-DS pattern) so
  *   multiple groups on one page never share one sliding pill.
  * - Optional `nested` prop: when the tab sits inside a Surface[2] card,
  *   the track steps one Shade surface level deeper (Surface[3]) so the
@@ -17,7 +18,7 @@
  * - type="button", aria-pressed, keyboard activation (click detail 0), and
  *   Height.M (44px) touch height; upstream geometry/motion/sound unchanged.
  */
-import React, { useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
 import { playSound } from '../../services/soundService';
@@ -32,8 +33,10 @@ interface SegmentedTabProps {
   nested?: boolean;
 }
 
-const SegmentedTab: React.FC<SegmentedTabProps> = ({ tabs, activeTab, onTabClick, layoutId = "segmented-tab-active", ariaLabel, nested = false }) => {
+const SegmentedTab: React.FC<SegmentedTabProps> = ({ tabs, activeTab, onTabClick, layoutId, ariaLabel, nested = false }) => {
   const { theme } = useTheme();
+  const instanceId = useId();
+  const pillLayoutId = layoutId ?? `segmented-tab-active-${instanceId}`;
   const scrubbingRef = useRef(false);
   // Columns touch scrub: drag across columns, active pill follows;
   // scroll blocked while scrubbing (touch-action none on container).
@@ -104,7 +107,7 @@ const SegmentedTab: React.FC<SegmentedTabProps> = ({ tabs, activeTab, onTabClick
           >
             {isActive && (
               <motion.div
-                layoutId={layoutId}
+                layoutId={pillLayoutId}
                 style={{
                   position: 'absolute',
                   inset: 0,

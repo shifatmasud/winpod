@@ -1,4 +1,5 @@
 import { StrictMode } from "react";
+import { MotionConfig } from "framer-motion";
 import { createRoot } from "react-dom/client";
 import { applyShadeTokens, type ShadeThemeMode } from "./theme";
 import { initToken } from "./api";
@@ -25,6 +26,8 @@ applyShadeTokens(
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <MotionConfig reducedMotion="user">
+      <App />
+    </MotionConfig>
   </StrictMode>,
 );
