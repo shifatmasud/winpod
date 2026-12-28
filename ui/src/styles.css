@@ -20,3 +20,4 @@ button { font-family: inherit; }
 ::selection { background: var(--shade-base-surface-3); }
 
 * { -webkit-tap-highlight-color: transparent; }
+input::placeholder { color: var(--shade-base-content-2); }

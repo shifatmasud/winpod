@@ -117,7 +117,7 @@ const SegmentedTab: React.FC<SegmentedTabProps> = ({ tabs, activeTab, onTabClick
                 transition={STATE_LAYER_GROW_TRANSITION}
               />
             )}
-            <span style={{ display: 'flex', alignItems: 'center', gap: theme.space['Space.S'], opacity: isActive ? 1 : 0.7 }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: theme.space['Space.S'] }}>
               {tab.icon}
               {tab.title}
             </span>

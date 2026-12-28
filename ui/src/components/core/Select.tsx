@@ -15,7 +15,8 @@
  *   trigger label ellipsizes instead of squeezing the chevron.
  * - List hover = exact Button StateLayer grow/shrink (2026-12-23):
  *   circle grows from pointer, shrinks to pointer, constant
- *   Opacity.Hover. No fade, no blur, no scale.
+ *   Opacity.Hover. Scale-only circle, transform x/y pill glide,
+ *   zero opacity/blur/y animation anywhere (2026-12-27/29).
  */
 import React, { useState, useRef, useCallback, useEffect, useLayoutEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
@@ -23,7 +24,7 @@ import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-mo
 import { useTheme } from './sub-components/theme-shim';
 import { playSound } from '../../services/soundService';
 import { shadeEase, shadeTokens } from '../../theme';
-import { STATE_LAYER_GROW_TRANSITION, STATE_LAYER_SHRINK_TRANSITION } from './sub-components/StateLayer';
+import { STATE_LAYER_GROW_TRANSITION, STATE_LAYER_MOVE_TRANSITION, STATE_LAYER_SHRINK_TRANSITION } from './sub-components/StateLayer';
 
 /**
  * SHADE DSL ARCHITECTURE
@@ -217,7 +218,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
   const styles = {
     overlay: (() => {
       const gap = parseInt(theme.space['Space.XS']);
-      const menuHeight = Math.min(240, options.length * parseInt(theme.height['Height.M']));
+      const menuHeight = Math.min(240, options.length * parseInt(theme.space['Space.5XL']));
       const spaceBelow = rect ? window.innerHeight - rect.bottom - gap : 0;
       const spaceAbove = rect ? rect.top - gap : 0;
       const flipAbove = Boolean(rect) && spaceBelow < menuHeight && spaceAbove > spaceBelow;
@@ -237,14 +238,14 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
       zIndex: 1000,
       overflow: 'hidden',
       padding: 0, // Removed padding for flush highlight
-      opacity: rect ? 1 : 0,
+      visibility: rect ? 'visible' as const : 'hidden' as const,
       minWidth: isGrid ? `${shadeTokens.Space['12XL'] + shadeTokens.Space['3XL']}px` : `${shadeTokens.Space['11XL'] + shadeTokens.Space.M}px`,
       };
     })(),
     option: (isSelected: boolean) => ({
       position: 'relative' as const,
       zIndex: 1,
-      height: theme.height['Height.M'],
+      height: theme.space['Space.5XL'],
       padding: `0 ${theme.space['Space.M']}`,
       cursor: 'pointer',
       borderRadius: 0, // Flush with container
@@ -290,8 +291,7 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
       whiteSpace: 'nowrap' as const,
       x: globalMouseX,
       y: useTransform(globalMouseY, (v) => v - 30),
-      opacity: hoveredIdx === -1 ? 0 : 1,
-      scale: hoveredIdx === -1 ? 0.8 : 1,
+      scale: hoveredIdx === -1 ? 0 : 1,
     }
   };
 
@@ -302,9 +302,9 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
       ref={dropdownRef}
       data-select-overlay={instanceId}
       style={styles.overlay}
-      initial={{ opacity: 0, y: 8, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 4, scale: 0.98 }}
+      initial={{ scale: 0.98 }}
+      animate={{ scale: 1 }}
+      exit={{ scale: 0.98 }}
       transition={{ duration: shadeTokens.Time['2x'] / 1000, ease: shadeEase.Menu }}
       onMouseMove={handleMouseMove}
       onTouchMove={handleTouchMove}
@@ -329,30 +329,26 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
                 <motion.div
                   key="select-hover-pill-grid"
                   style={{
-                    position: 'absolute',
+                    position: 'absolute', top: 0, left: 0,
+                    width: Math.max(0, pillRect.width - 4),
+                    height: Math.max(0, pillRect.height - 4),
                     pointerEvents: 'none',
                     zIndex: 0,
                     borderRadius: theme.radius['Radius.S'],
                     overflow: 'hidden',
                   }}
-                  initial={{ top: pillRect.top + 2, left: pillRect.left + 2, width: Math.max(0, pillRect.width - 4), height: Math.max(0, pillRect.height - 4) }}
-                  animate={{
-                    top: pillRect.top + 2,
-                    left: pillRect.left + 2,
-                    width: Math.max(0, pillRect.width - 4),
-                    height: Math.max(0, pillRect.height - 4),
-                  }}
-                  transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                  initial={{ x: pillRect.left + 2, y: pillRect.top + 2 }}
+                  animate={{ x: pillRect.left + 2, y: pillRect.top + 2 }}
+                  transition={{ x: STATE_LAYER_MOVE_TRANSITION, y: STATE_LAYER_MOVE_TRANSITION }}
                 >
                   <motion.span
-                    initial={{ width: 0, height: 0 }}
-                    animate={{
-                      width: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 4), Math.max(0, pillRect.height - 4)) * 2,
-                      height: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 4), Math.max(0, pillRect.height - 4)) * 2,
-                    }}
+                    initial={{ scale: 0 }}
+                    animate={{ scale: hoveredIdx === -1 ? 0 : 1 }}
                     transition={hoveredIdx === -1 ? STATE_LAYER_SHRINK_TRANSITION : STATE_LAYER_GROW_TRANSITION}
                     style={{
                       position: 'absolute', left: circleX, top: circleY,
+                      width: Math.hypot(Math.max(0, pillRect.width - 4), Math.max(0, pillRect.height - 4)) * 2,
+                      height: Math.hypot(Math.max(0, pillRect.width - 4), Math.max(0, pillRect.height - 4)) * 2,
                       x: '-50%', y: '-50%', borderRadius: '50%',
                       pointerEvents: 'none',
                       backgroundColor: theme.Color.Base.Content[1],
@@ -418,30 +414,26 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
                 <motion.div
                   key="select-hover-pill-list"
                   style={{
-                    position: 'absolute',
+                    position: 'absolute', top: 0, left: 0,
+                    width: Math.max(0, pillRect.width - 8),
+                    height: Math.max(0, pillRect.height - 4),
                     pointerEvents: 'none',
                     zIndex: 0,
                     borderRadius: theme.radius['Radius.S'],
                     overflow: 'hidden',
                   }}
-                  initial={{ top: pillRect.top + 2, left: pillRect.left + 4, width: Math.max(0, pillRect.width - 8), height: Math.max(0, pillRect.height - 4) }}
-                  animate={{
-                    top: pillRect.top + 2,
-                    left: pillRect.left + 4,
-                    width: Math.max(0, pillRect.width - 8),
-                    height: Math.max(0, pillRect.height - 4),
-                  }}
-                  transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                  initial={{ x: pillRect.left + 4, y: pillRect.top + 2 }}
+                  animate={{ x: pillRect.left + 4, y: pillRect.top + 2 }}
+                  transition={{ x: STATE_LAYER_MOVE_TRANSITION, y: STATE_LAYER_MOVE_TRANSITION }}
                 >
                   <motion.span
-                    initial={{ width: 0, height: 0 }}
-                    animate={{
-                      width: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 8), Math.max(0, pillRect.height - 4)) * 2,
-                      height: hoveredIdx === -1 ? 0 : Math.hypot(Math.max(0, pillRect.width - 8), Math.max(0, pillRect.height - 4)) * 2,
-                    }}
+                    initial={{ scale: 0 }}
+                    animate={{ scale: hoveredIdx === -1 ? 0 : 1 }}
                     transition={hoveredIdx === -1 ? STATE_LAYER_SHRINK_TRANSITION : STATE_LAYER_GROW_TRANSITION}
                     style={{
                       position: 'absolute', left: circleX, top: circleY,
+                      width: Math.hypot(Math.max(0, pillRect.width - 8), Math.max(0, pillRect.height - 4)) * 2,
+                      height: Math.hypot(Math.max(0, pillRect.width - 8), Math.max(0, pillRect.height - 4)) * 2,
                       x: '-50%', y: '-50%', borderRadius: '50%',
                       pointerEvents: 'none',
                       backgroundColor: theme.Color.Base.Content[1],
@@ -476,8 +468,8 @@ const SelectOverlay: React.FC<SelectOverlayProps> = ({
                 <span style={{ position: 'relative', zIndex: 1 }}>{option.label}</span>
                 {option.value === value && (
                   <motion.span 
-                    initial={{ opacity: 0, scale: 0.8 }}
-                    animate={{ opacity: 1, scale: 1 }}
+                    initial={{ scale: 0.8 }}
+                    animate={{ scale: 1 }}
                     style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center' }}
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -587,7 +579,6 @@ const Select = <T extends string = string>({ label, value, onChange, options, st
       textTransform: 'uppercase' as const,
       marginBottom: theme.space['Space.XS'],
       color: theme.Color.Base.Content[2],
-      opacity: theme.opacity['Opacity.High'],
     },
     trigger: {
       width: '100%',
@@ -639,11 +630,11 @@ const Select = <T extends string = string>({ label, value, onChange, options, st
         <AnimatePresence mode="wait">
           <motion.div
             key={value}
-            initial={{ opacity: 0, scale: 0.9, filter: `blur(${shadeTokens.Space.XS}px)` }}
-            animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, scale: 0.9, filter: `blur(${shadeTokens.Space.XS}px)` }}
+            initial={{ scale: 0.9 }}
+            animate={{ scale: 1 }}
+            exit={{ scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-            style={{ display: 'flex', alignItems: 'center', gap: theme.space['Space.S'], opacity: currentOption ? 1 : 0.5, minWidth: 0 }}
+            style={{ display: 'flex', alignItems: 'center', gap: theme.space['Space.S'], color: currentOption ? theme.Color.Base.Content[1] : theme.Color.Base.Content[2], minWidth: 0 }}
           >
             {currentIcon && <i className={`ph-bold ${currentIcon}`} style={{ fontSize: shadeTokens.Space.L + shadeTokens.Space['2XS'] }} />}
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{currentLabel}</span>

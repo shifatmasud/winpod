@@ -22,6 +22,10 @@ export const STATE_LAYER_SHRINK_TRANSITION = {
   duration: shadeTokens.Time["3x"] / 1000,
   ease: 'easeIn',
 } as const;
+// Row-to-row move = grow transition (Starfall canonical
+// stateLayerMoveTransition): same free layer glides by transform
+// x/y at 300ms ease-out, never a fast spring, never top/left.
+export const STATE_LAYER_MOVE_TRANSITION = STATE_LAYER_GROW_TRANSITION;
 const FORCED_SPRING = { type: 'spring', stiffness: 600, damping: 34 } as const;
 
 interface LayerInstance {
@@ -148,14 +152,20 @@ export default function StateLayer({
                 position: 'absolute',
                 left: currentX,
                 top: currentY,
+                // Fixed diameter, grow/shrink by scale ONLY at
+                // constant opacity (Shifat 2026-12-27, Starfall
+                // canonical) — never animated width/height.
+                width: maxDiameter,
+                height: maxDiameter,
+                x: '-50%',
+                y: '-50%',
                 backgroundColor: color as any,
                 borderRadius: shadeTokens.Radius.Full,
-                transform: 'translate(-50%, -50%)',
                 opacity: opacity,
               }}
-              initial={{ width: 0, height: 0 }}
-              animate={{ width: layer.isActive ? maxDiameter : 0, height: layer.isActive ? maxDiameter : 0 }}
-              exit={{ width: 0, height: 0, transition: reducedMotion ? { duration: 0 } : (transition || STATE_LAYER_SHRINK_TRANSITION) }}
+              initial={{ scale: 0 }}
+              animate={{ scale: layer.isActive ? 1 : 0 }}
+              exit={{ scale: 0, transition: reducedMotion ? { duration: 0 } : (transition || STATE_LAYER_SHRINK_TRANSITION) }}
               transition={getLayerTransition(layer.isActive)}
               onAnimationComplete={() => { if (!layer.isActive) setLayers(prev => prev.filter(l => l.id !== layer.id)); }}
             />

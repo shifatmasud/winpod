@@ -126,14 +126,22 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
     </motion.div>
   );
 
-  if (!label) return track;
+  // 48x48 touch target (Space.5XL) around the exact Shade track:
+  // geometry/look unchanged, hit area meets the button floor.
+  const hitArea = (
+    <div style={{ minWidth: theme.space['Space.5XL'], minHeight: theme.space['Space.5XL'], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+      {track}
+    </div>
+  );
+
+  if (!label) return hitArea;
 
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
       <label style={{ ...theme.Type.Readable.Label.S, color: theme.Color.Base.Content[2] }}>
         {label}
       </label>
-      {track}
+      {hitArea}
     </div>
   );
 };

@@ -35,7 +35,7 @@ const Input: React.FC<InputProps> = ({ label, value, onChange, type = 'text', st
 
   const baseInputStyle: React.CSSProperties = {
     width: '100%',
-    height: theme.height['Height.M'],
+    height: theme.space['Space.5XL'],
     padding: `0 ${theme.space['Space.M']}`,
     borderRadius: theme.radius['Radius.S'],
     /* Shade-DS custom 1px border (getBorder1px), never plain CSS border. */
@@ -54,8 +54,7 @@ const Input: React.FC<InputProps> = ({ label, value, onChange, type = 'text', st
         textTransform: 'uppercase',
         display: 'block', 
         marginBottom: theme.space['Space.XS'], 
-        color: theme.Color.Base.Content[2],
-        opacity: theme.opacity['Opacity.High']
+        color: theme.Color.Base.Content[2]
       }}>
         {label}
       </label>)}
