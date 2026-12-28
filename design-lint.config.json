@@ -1,0 +1,6 @@
+{
+  "roots": ["ui/src"],
+  "tokenFiles": ["ui/src/theme.ts", "ui/src/components/core/sub-components/theme-shim.ts"],
+  "canonicalDirs": ["ui/src/components/core"],
+  "allowlist": []
+}
