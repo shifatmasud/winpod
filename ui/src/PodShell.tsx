@@ -161,7 +161,7 @@ export default function PodShell(props: PodShellProps) {
   // raw <button>: same StateLayer hover (Time.3x), no tap highlight.
   const textLink = (text: string, onClick: () => void, color: string = p.Focus.Content[1]) => (
     <Button variant="tertiary" size="S" label={text} customColor={color} onClick={onClick}
-      style={{ height: 'auto', padding: `${S.S}px ${S.XS}px`, margin: `-${S.S}px 0`, color, fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
+      style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, color, fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
   );
   // Disclosure row: section title + Show/Hide, reusing the same
   // tertiary Button as every other text action (StateLayer hover).
@@ -169,7 +169,7 @@ export default function PodShell(props: PodShellProps) {
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
       <div style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight, lineHeight: T.Title.S.lineHeight }}>{text}</div>
       <Button variant="tertiary" size="S" label={open ? 'Hide' : 'Show'} aria-expanded={open} onClick={() => setOpen(!open)}
-        style={{ height: 'auto', padding: `${S.S}px ${S.XS}px`, margin: `-${S.S}px 0`, color: p.Focus.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
+        style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, color: p.Focus.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
     </div>
   );
   const toggleRow = (r: PodToggleRow) => (
@@ -270,7 +270,7 @@ export default function PodShell(props: PodShellProps) {
                     ? { background: p.Base.Surface[1], borderRadius: R.L, padding: S.L, ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) }
                     : { padding: `0 ${S.L}px` }}>
                     <Button variant="tertiary" size="M" aria-expanded={active} onClick={() => setManualStep(manualStep === i ? -1 : i)}
-                      style={{ height: 'auto', padding: 0, fontFamily: shadeFonts.Readable, textAlign: 'left' }}>
+                      style={{ height: 'auto', padding: `${S.M}px ${S.L}px`, margin: `-${S.M}px -${S.L}px`, fontFamily: shadeFonts.Readable, textAlign: 'left' }}>
                       <span style={{ display: 'flex', alignItems: 'center', gap: S.M }}>
                         <Circle size={S.XL + S.XS} weight="bold" color={active ? p.Success.Content[1] : p.Base.Content[3]} />
                         <span style={{ color: active ? p.Base.Content[1] : p.Base.Content[2], fontSize: T.Body.L.fontSize, lineHeight: T.Body.L.lineHeight }}>{c.label}</span>
@@ -288,7 +288,7 @@ export default function PodShell(props: PodShellProps) {
               })}
             </div>
             {props.setup.tailnetHint && <div style={{ marginTop: S.L }}><Button variant="tertiary" size="M" customColor={p.Base.Content[2]} onClick={props.setup.tailnetHint.onClick}
-              style={{ width: '100%', height: 'auto', padding: `0 0 0 ${S.XS}px`, marginLeft: -S.XS, justifyContent: 'flex-start', color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight, textAlign: 'left', whiteSpace: 'normal' }}>
+              style={{ width: '100%', height: 'auto', padding: `${S.M}px ${S.L}px`, margin: `-${S.M}px -${S.L}px`, justifyContent: 'flex-start', color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight, textAlign: 'left', whiteSpace: 'normal' }}>
               <span style={{ display: 'block', flex: 1, minWidth: 0, whiteSpace: 'normal', textAlign: 'left' }}>{props.setup.tailnetHint.text}</span>
             </Button></div>}
             {props.setup.canSkip && <div style={{ marginTop: S.L }}>{textLink(props.setup.skipLabel ?? 'Continue without all permissions →', props.setup.onContinue)}</div>}
