@@ -29,14 +29,13 @@ func glowAlpha(d float64) uint8 {
 // pointInPolygon reports whether (x,y) is inside the polygon pts (ray cast).
 func pointInPolygon(x, y float64, pts [][2]float64) bool {
 	inside := false
-	n := len(pts)
-	for i, j := 0, n-1; i < n; j = i {
-		i++
-		xi, yi := pts[i-1][0], pts[i-1][1]
+	for i, j := 0, len(pts)-1; i < len(pts); j = i {
+		xi, yi := pts[i][0], pts[i][1]
 		xj, yj := pts[j][0], pts[j][1]
 		if (yi > y) != (yj > y) && x < (xj-xi)*(y-yi)/(yj-yi)+xi {
 			inside = !inside
 		}
+		i++
 	}
 	return inside
 }

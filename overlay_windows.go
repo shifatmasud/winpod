@@ -26,8 +26,6 @@ import (
 
 var (
 	procUpdateLayeredWindow = user32.NewProc("UpdateLayeredWindow")
-	procDestroyWindow       = user32.NewProc("DestroyWindow")
-	procKillTimer           = user32.NewProc("KillTimer")
 	procTextOutW            = gdi32.NewProc("TextOutW")
 	procSetTextColor        = gdi32.NewProc("SetTextColor")
 	procSetBkMode           = gdi32.NewProc("SetBkMode")
