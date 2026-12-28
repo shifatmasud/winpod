@@ -196,13 +196,13 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
         return {
           background: resolvedFill,
           color: resolvedColor,
-          border: 'none',
+          borderStyle: 'none', borderWidth: 0,
         };
       case 'secondary':
         return {
           background: resolvedFill,
           color: resolvedColor,
-          border: 'none',
+          borderStyle: 'none', borderWidth: 0,
         };
       case 'outline':
         return {
@@ -214,14 +214,14 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
         return {
           background: resolvedFill,
           color: resolvedColor,
-          border: 'none',
+          borderStyle: 'none', borderWidth: 0,
         };
       case 'tertiary':
       default:
         return {
           background: resolvedFill,
           color: resolvedColor,
-          border: 'none',
+          borderStyle: 'none', borderWidth: 0,
         };
     }
   };
