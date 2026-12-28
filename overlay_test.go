@@ -20,7 +20,7 @@ func TestGlowAlphaCoreAndFalloff(t *testing.T) {
 }
 
 func TestAgentCursorPolygon(t *testing.T) {
-	if !pointInPolygon(10, 10, agentCursorPolygon) {
+	if !pointInPolygon(6, 6, agentCursorPolygon) {
 		t.Fatal("point inside arrow must hit")
 	}
 	if pointInPolygon(60, 60, agentCursorPolygon) {
