@@ -164,7 +164,7 @@ export default function PodShell(props: PodShellProps) {
   const fieldLabel = (s: string, top: number = S.L) => <div style={{ margin: `${top}px 0 ${S.S}px`, color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight }}>{s}</div>;
   const divider = <div aria-hidden="true" style={{ height: 0, margin: `${S.L}px 0`, ...getBorder1pxEdge(diffusedBorderColor(p.Base.Content[1]), 'bottom') }} />;
   // Text actions reuse the exact Shade-DS Button (tertiary), never a
-  // raw <button>: same StateLayer hover (Time.3x), no tap highlight.
+  // raw button element: same StateLayer hover (Time.3x), no tap highlight.
   const textLink = (text: string, onClick: () => void, color: string = p.Focus.Content[1]) => (
     <Button variant="tertiary" size="S" label={text} customColor={color} onClick={onClick}
       style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, color, fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
