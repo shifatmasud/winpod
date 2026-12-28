@@ -846,7 +846,7 @@ func platformScroll(x, y, delta int, horizontal bool) error {
 			return notSent("invalid_argument", "scroll coordinates %d,%d are outside the primary display (%dx%d)", x, y, w, h)
 		}
 		agentOverlayShow(x, y)
-	if r, _, errno := procSetCursorPos.Call(uintptr(int32(x)), uintptr(int32(y))); r == 0 {
+		if r, _, errno := procSetCursorPos.Call(uintptr(int32(x)), uintptr(int32(y))); r == 0 {
 			return notSent("input_failed", "SetCursorPos(%d,%d) failed: %v", x, y, errno)
 		}
 		time.Sleep(30 * time.Millisecond)
