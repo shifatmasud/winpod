@@ -238,18 +238,23 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
         children.type !== React.Fragment));
 
   const getSizeStyles = () => {
-    const padX = (val: string) => (isIconOnly ? 0 : `0 ${val}`);
+    const pad = (y: string, x: string) => (isIconOnly ? 0 : `${y} ${x}`);
     switch (size) {
-      case 'S': return { height: theme.height['Height.XS'], padding: padX(theme.space['Space.M']), ...theme.Type.Readable.Label.S };
-      case 'L': return { height: theme.height['Height.L'], padding: padX(theme.space['Space.XL']), ...theme.Type.Readable.Label.L };
+      case 'S': return { minHeight: theme.height['Height.XS'], minWidth: theme.height['Height.XS'], padding: pad(theme.space['Space.XS'], theme.space['Space.M']), ...theme.Type.Readable.Label.S };
+      case 'L': return { minHeight: theme.height['Height.L'], minWidth: theme.height['Height.L'], padding: pad(theme.space['Space.M'], theme.space['Space.XL']), ...theme.Type.Readable.Label.L };
       case 'M': 
-      default: return { height: theme.height['Height.M'], padding: padX(theme.space['Space.L']), ...theme.Type.Readable.Label.M };
+      default: return { minHeight: theme.height['Height.M'], minWidth: theme.height['Height.M'], padding: pad(theme.space['Space.S'], theme.space['Space.L']), ...theme.Type.Readable.Label.M };
     }
   };
 
   const baseStyles: React.CSSProperties = {
     position: 'relative',
     display: 'inline-flex',
+    width: 'auto',
+    height: 'auto',
+    maxWidth: '100%',
+    boxSizing: 'border-box',
+    textAlign: 'center',
     alignItems: 'center',
     justifyContent: 'center',
     gap: theme.space['Space.S'],
@@ -340,7 +345,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
       />
 
       {/* Content Container - Rendered with zero-layout-shift preservation */}
-      <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', whiteSpace: 'nowrap' }}>
+      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0, maxWidth: '100%' }}>
         {/* Default Content (Always in flow, determines button size) */}
         <div
           style={{
@@ -348,7 +353,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
             alignItems: 'center',
             justifyContent: 'center',
             gap: theme.space['Space.S'],
-            width: '100%',
+            minWidth: 0,
+            maxWidth: '100%',
+            flexWrap: 'wrap',
+            overflowWrap: 'anywhere',
             zIndex: 1,
             pointerEvents: 'auto',
           }}
