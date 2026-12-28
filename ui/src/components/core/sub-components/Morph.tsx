@@ -20,6 +20,8 @@
  *   frame by frame and siblings reflow smoothly instead of
  *   jumping. Overflow clips only while animating, then releases
  *   so StateLayer hover growth is never cut off at rest.
+ * - MorphPageSwap: whole page replacement, one page at a time
+ *   (mode="wait" height collapse/expand, never double opaque pages).
  * - MorphRow: list rows that enter/leave (clients, activity) —
  *   height morph in/out plus `layout`, so the rows around them
  *   glide instead of snapping. Wrap the list in AnimatePresence
@@ -149,6 +151,46 @@ export const MorphRow: React.FC<MorphProps & { collapseGap?: number }> = ({ chil
     >
       {children}
     </motion.div>
+  );
+};
+
+
+/**
+ * Whole page/view swap (Home <-> Settings, setup <-> home): exactly
+ * ONE page mounted at any frame. A plain conditional swap jumpcuts
+ * (measured: 1-4 distinct document heights across the tab click);
+ * popLayout/sync would keep both pages fully opaque passing through
+ * each other under zero fade. `mode="wait"` is sequential by
+ * construction: old page height collapses in flow, unmounts, new
+ * page height expands — ancestors/siblings morph frame by frame,
+ * constant opacity, no overlap, no jumpcut. First mount instant.
+ * Mirrors Shade-DS Core MorphPageSwap / DroidPod MorphSwap.
+ */
+export const MorphPageSwap: React.FC<{
+  activeKey: string;
+  /** Inner page stack style (grid + card gap from Shade tokens). */
+  style?: React.CSSProperties;
+  children?: React.ReactNode;
+}> = ({ activeKey, style, children }) => {
+  const transition = useMorphTransition();
+  const [settledKey, setSettledKey] = useState(activeKey);
+  return (
+    <AnimatePresence initial={false} mode="wait">
+      <motion.div
+        key={activeKey}
+        data-morph-page={activeKey}
+        initial={{ height: 0 }}
+        animate={{ height: 'auto' }}
+        exit={{ height: 0 }}
+        transition={transition}
+        onAnimationComplete={() => setSettledKey(activeKey)}
+        style={{ minWidth: 0, overflow: settledKey === activeKey ? 'visible' : 'hidden' }}
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0, ...style }}>
+          {children}
+        </div>
+      </motion.div>
+    </AnimatePresence>
   );
 };
 

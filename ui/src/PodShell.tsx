@@ -5,7 +5,7 @@ import Button from './components/core/Button';
 import Input from './components/core/Input';
 import Toggle from './components/core/Toggle';
 import SegmentedTab from './components/core/SegmentedTab';
-import { AnimatePresence, MorphDiv, MorphExpand, MorphHeader, MorphPresence, MorphRoot, MorphRow, MorphSection } from './components/core/sub-components/Morph';
+import { AnimatePresence, MorphDiv, MorphExpand, MorphHeader, MorphPageSwap, MorphPresence, MorphRoot, MorphRow, MorphSection } from './components/core/sub-components/Morph';
 import { diffusedBorderColor, diffusedBorderStrongOpacity, getBorder1px, getBorder1pxEdge, getShadePalette, shadeEase, shadeFonts, shadeTokens, type ShadeResolvedTheme } from './theme';
 
 /* Unified pod UI — byte-identical in DroidPod (fork), WinPod, BrowserPod.
@@ -316,7 +316,7 @@ export default function PodShell(props: PodShellProps) {
           <MorphDiv role="status" style={{ ...card, padding: `${S.L}px ${S.XL}px`, background: p.Success.Surface[1], color: p.Success.Content[1], fontSize: T.Body.M.fontSize }}>{props.notice}</MorphDiv>
         </MorphPresence>
 
-        <MorphDiv style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: S.XL, minWidth: 0 }}>
+        <MorphPageSwap activeKey={props.setup && page === 'home' && ready < props.checks.length ? 'setup' : page} style={{ gap: S.XL }}>
         {props.setup && page === 'home' && ready < props.checks.length ? <>
           <MorphSection style={card} aria-label="Finish setup">
             <MorphDiv style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: S.L }}>
@@ -511,7 +511,7 @@ export default function PodShell(props: PodShellProps) {
           </MorphSection>
           {props.settingsExtra}
         </> : null}
-        </MorphDiv>
+        </MorphPageSwap>
       </MorphDiv>
       </MorphRoot>
     </main>
