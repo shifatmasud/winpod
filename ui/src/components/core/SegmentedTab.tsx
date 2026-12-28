@@ -23,6 +23,7 @@ import { motion } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
 import { playSound } from '../../services/soundService';
 import { STATE_LAYER_GROW_TRANSITION } from './sub-components/StateLayer';
+import { shadeMorphTransition } from '../../theme';
 
 interface SegmentedTabProps {
   tabs: { id: string; title: string; icon?: React.ReactNode }[];
@@ -48,7 +49,7 @@ const SegmentedTab: React.FC<SegmentedTabProps> = ({ tabs, activeTab, onTabClick
   };
 
   return (
-    <div role="group" aria-label={ariaLabel}
+    <motion.div layout transition={shadeMorphTransition} role="group" aria-label={ariaLabel}
       onPointerDown={(e) => { if (e.pointerType === 'touch') scrubbingRef.current = true; }}
       onPointerMove={(e) => { if (e.pointerType === 'touch' && scrubbingRef.current) scrubTo(e.clientX, e.clientY); }}
       onPointerUp={() => { scrubbingRef.current = false; }}
@@ -127,7 +128,7 @@ const SegmentedTab: React.FC<SegmentedTabProps> = ({ tabs, activeTab, onTabClick
           </button>
         );
       })}
-    </div>
+    </motion.div>
   );
 };
 

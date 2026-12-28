@@ -22,6 +22,7 @@
 import React from 'react';
 import { motion, type MotionValue, useMotionValue, useReducedMotion } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
+import { shadeMorphTransition } from '../../theme';
 import { playSound } from '../../services/soundService';
 import StateLayer, { STATE_LAYER_GROW_TRANSITION } from './sub-components/StateLayer';
 import RippleLayer from './sub-components/RippleLayer';
@@ -296,6 +297,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
 
   return (
     <motion.button
+      layout
       ref={localRef}
       style={{
         ...baseStyles,
@@ -317,7 +319,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
               ...(animate || {})
             }
       }
-      transition={reducedMotion ? { duration: 0 } : (transition || STATE_LAYER_GROW_TRANSITION)}
+      transition={reducedMotion ? { duration: 0 } : ({ ...(transition || STATE_LAYER_GROW_TRANSITION), layout: shadeMorphTransition })}
       onClick={handleClick}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}

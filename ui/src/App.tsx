@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Button from "./components/core/Button";
 import Toggle from "./components/core/Toggle";
 import PodShell, { agentSetupPrompt, agentFirstPrompt, agentPromptHint } from "./PodShell";
+import { AnimatePresence, MorphDiv, MorphExpand, MorphRow, MorphSection } from "./components/core/sub-components/Morph";
 import podIconDark from './assets/pod-icon-dark.png';
 import podIconLight from './assets/pod-icon-light.png';
 import { applyShadeTokens, diffusedBorderColor, getBorder1px, getShadePalette, shadeFonts, shadeTokens, type ShadeResolvedTheme } from "./theme";
@@ -104,10 +105,10 @@ export default function App() {
       style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, color: p.Focus.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
   );
   const sectionHeader = (text: string, open: boolean, setOpen: (v: boolean) => void) => (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
+    <MorphDiv style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
       <h2 style={sectionTitle}>{text}</h2>
       {disclosureToggle(open, setOpen)}
-    </div>
+    </MorphDiv>
   );
   const mcpUrl = status?.mcp_url ?? "—";
   const pairingCode = status ? status.pairing_code.replace(/(\d{3})(\d{3})/, "$1 $2") : "··· ···";
@@ -134,22 +135,22 @@ export default function App() {
     { label: "Tailscale & Funnel", ok: tailscaleOnline, detail: "Start Tailscale so agents can reach this PC. Sign in if Tailscale asks. This page checks itself every few seconds.",
       subProgress: status && !tailscaleOnline ? `Tailscale: ${status.tailscale?.backend_state ?? "offline"}…` : undefined },
     { label: "Pair a client", ok: (status?.clients.length ?? 0) > 0, detail: "Copy the setup prompt into your agent. It will guide you to enter the pairing code on the browser consent page.",
-      extra: <div>
+      extra: <MorphDiv>
         <Button variant="primary" size="L" label={copied === "prompt" ? "Copied" : "Copy setup prompt"} onClick={copySetupPrompt} />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L, marginTop: S.L }}>
+        <MorphDiv style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L, marginTop: S.L }}>
           <span style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight, lineHeight: T.Title.S.lineHeight }}>Pair manually</span>
           {disclosureToggle(manualSetupOpen, setManualSetupOpen)}
-        </div>
-        {!manualSetupOpen && <p style={{ margin: `${S.XS}px 0 0`, color: p.Base.Content[2], fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight }}>Pairing code and MCP URL, for connecting by hand.</p>}
-        {manualSetupOpen && <div style={{ marginTop: S.L }}>
-          <div style={{ fontFamily: shadeFonts.Readable, fontSize: S['3XL'], lineHeight: `${S['5XL']}px`, fontWeight: T.Title.M.fontWeight, letterSpacing: S.S, color: p.Base.Content[1] }}>{pairingCode}</div>
-          <div style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, color: p.Base.Content[2], margin: `${S.M}px 0`, overflowWrap: 'anywhere' }}>{mcpUrl}</div>
-          <div style={actionRow}>
+        </MorphDiv>
+        <MorphExpand open={!manualSetupOpen}><p style={{ margin: `${S.XS}px 0 0`, color: p.Base.Content[2], fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight }}>Pairing code and MCP URL, for connecting by hand.</p></MorphExpand>
+        <MorphExpand open={manualSetupOpen}><MorphDiv style={{ marginTop: S.L }}>
+          <MorphDiv style={{ fontFamily: shadeFonts.Readable, fontSize: S['3XL'], lineHeight: `${S['5XL']}px`, fontWeight: T.Title.M.fontWeight, letterSpacing: S.S, color: p.Base.Content[1] }}>{pairingCode}</MorphDiv>
+          <MorphDiv style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, color: p.Base.Content[2], margin: `${S.M}px 0`, overflowWrap: 'anywhere' }}>{mcpUrl}</MorphDiv>
+          <MorphDiv style={actionRow}>
             <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={copied === "code" ? "Copied" : "Copy pairing code"} onClick={() => status && copy("code", status.pairing_code)} />
             <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={copied === "url" ? "Copied" : "Copy MCP URL"} onClick={() => copy("url", mcpUrl)} />
-          </div>
-        </div>}
-      </div> },
+          </MorphDiv>
+        </MorphDiv></MorphExpand>
+      </MorphDiv> },
   ];
   const doneCount = checks.filter(c => c.ok).length;
   const setup = !setupDone && doneCount < checks.length ? {
@@ -190,7 +191,7 @@ export default function App() {
     clients={(status?.clients ?? []).map(c => ({ id: c.client_id, name: c.client_name || "Unnamed client", meta: `${scopeLabel(c.scopes ?? [])} · Paired ${new Date(c.created_at).toLocaleString()}` }))}
     onRevoke={c => void act(() => revokeClient(c.id), `${c.name} revoked.`)}
     onRevokeAll={() => void act(revokeAll, "All clients revoked.")}
-    accessExtra={<div><div style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight }}>Default access</div><p style={{ margin: `${S.XS}px 0 0`, color: p.Base.Content[2], fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight }}>Read + write (full access) by default, like DroidPod. Pick read-only on the consent page when pairing to narrow one agent.</p></div>}
+    accessExtra={<MorphDiv><div style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight }}>Default access</div><p style={{ margin: `${S.XS}px 0 0`, color: p.Base.Content[2], fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight }}>Read + write (full access) by default, like DroidPod. Pick read-only on the consent page when pairing to narrow one agent.</p></MorphDiv>}
     guard={{ label: "Protect sensitive apps", body: "Blocks screenshots and input while banking, 2FA authenticators, password managers, or wallets are open.", on: settings?.guard_sensitive_apps ?? true, onToggle: () => saveSettings({ guard_sensitive_apps: !(settings?.guard_sensitive_apps ?? true) }, settings?.guard_sensitive_apps ? "Sensitive-app protection off." : "Sensitive-app protection on.") }}
     control={{ label: "Control indicator", body: "The tray icon fills while an agent is in control, so you can see it at a glance.", on: settings?.control_indicator ?? true, onToggle: () => saveSettings({ control_indicator: !(settings?.control_indicator ?? true) }, settings?.control_indicator ? "Control indicator off." : "Control indicator on.") }}
     screenshots={{ label: "Screenshots", body: "Nothing is captured until a screenshot is requested, and pausing or revoking access turns this off. Typed text is never recorded." }}
@@ -223,41 +224,45 @@ export default function App() {
       onCopyDiagnostics: () => void copy('diag', diagnostics),
     }}
     settingsExtra={<>
-      <section aria-label="PC" style={sectionCard}>
+      <MorphSection aria-label="PC" style={sectionCard}>
         {sectionHeader("PC", pcOpen, setPcOpen)}
         <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>Update and repair run on this PC.</p>
-        {pcOpen && <div style={{ ...actionRow, marginTop: S.L }}>
+        <MorphExpand open={pcOpen}><MorphDiv style={{ ...actionRow, marginTop: S.L }}>
           <Button variant="primary" size="M" label="Check for update"
             onClick={() => void act(() => runUpdate("check"), "Checked for updates.")} />
           <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Repair"
             onClick={() => void act(() => runUpdate("repair"), "Repair done. Pairing and clients kept.")} />
           <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Roll back"
             onClick={() => void act(() => runUpdate("rollback"), "Rolling back. Pairing and clients kept.")} />
-        </div>}
-      </section>
-      <section aria-label="Debug console" style={sectionCard}>
+        </MorphDiv></MorphExpand>
+      </MorphSection>
+      <MorphSection aria-label="Debug console" style={sectionCard}>
         {sectionHeader("Debug console", debugOpen, setDebugOpen)}
         <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>{paused ? "Paused" : tailscaleOnline ? "Live" : "Offline"} · v{status?.version ?? "—"} · Service {status ? "running" : "stopped"} · Control {lastOutcome ?? "unknown"}</p>
-        {debugOpen && <>
+        <MorphExpand open={debugOpen}><>
         <p style={{ ...sectionBody, marginTop: S.L }}>Crash reporting (Sentry): {status?.sentry.state ?? "off"}{status?.sentry.message ? ` — ${status.sentry.message}` : ""}</p>
         <h3 style={{ ...sectionTitle, fontSize: T.Title.S.fontSize, lineHeight: T.Title.S.lineHeight, margin: `${S.L}px 0 ${S.S}px` }}>Recent activity</h3>
+        <AnimatePresence initial={false}>
         {(status?.last_actions ?? []).slice(-30).reverse().map((a, i) => (
-          <p key={`${a.ts}-${i}`} style={{ color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.S.fontSize, lineHeight: T.Body.S.lineHeight, margin: `${S.XS}px 0` }}>
+          <MorphRow key={`${a.ts}-${i}`}>
+          <p style={{ color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.S.fontSize, lineHeight: T.Body.S.lineHeight, margin: `${S.XS}px 0` }}>
             {new Date(a.ts).toLocaleString()} · call {a.tool} · {a.outcome}{a.took_ms > 0 ? ` · ${a.took_ms} ms` : ""}
           </p>
+          </MorphRow>
         ))}
-        {(status?.last_actions ?? []).length === 0 && <p style={{ color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.S.fontSize, lineHeight: T.Body.S.lineHeight, margin: `${S.XS}px 0` }}>No activity yet.</p>}
-        <div style={{ marginTop: S.L }}>
+        </AnimatePresence>
+        <MorphExpand open={(status?.last_actions ?? []).length === 0}><p style={{ color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.S.fontSize, lineHeight: T.Body.S.lineHeight, margin: `${S.XS}px 0` }}>No activity yet.</p></MorphExpand>
+        <MorphDiv style={{ marginTop: S.L }}>
           <Button variant="destructive" size="M" label="Clear activity"
             onClick={() => { if (confirm('Clear recent activity?')) void act(clearActivity, 'Activity cleared.'); }} />
-        </div>
-        <div style={{ ...splitRow, paddingTop: S.L }}>
+        </MorphDiv>
+        <MorphDiv style={{ ...splitRow, paddingTop: S.L }}>
           <span style={rowLabel}>Automatic update checks{status?.update?.latest && status.update.latest !== status.version ? ` · ${status.update.latest} available` : ''}</span>
           <Toggle ariaLabel="Automatic update checks" isOn={updateChecks}
             onToggle={() => saveSettings({ update_checks: !updateChecks }, updateChecks ? "Automatic update checks off." : "Automatic update checks on.")} />
-        </div>
-        </>}
-      </section>
+        </MorphDiv>
+        </></MorphExpand>
+      </MorphSection>
     </>}
   />;
 }

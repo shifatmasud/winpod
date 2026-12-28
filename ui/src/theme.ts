@@ -211,6 +211,16 @@ export const shadeTokens = {
   ...shadeSharedTokens,
 } as const;
 
+/** Shared layout-morph motion (Shifat 2026-12-29): every layout size /
+ * position change morphs, no jumpcuts, zero fade. Time.3x (300ms) +
+ * shadeEase.Out — same duration/ease as the StateLayer grow, so hover
+ * pill and layout morph move as one language. Single token reused by
+ * Morph.tsx in every pod; never duplicate locally. */
+export const shadeMorphTransition = {
+  duration: shadeSharedTokens.Time["3x"] / 1000,
+  ease: shadeEase.Out,
+} as const;
+
 
 export const getShadePalette = (resolved: ShadeResolvedTheme) =>
   resolved === "light" ? shadeLightColors : shadeDarkColors;
