@@ -284,8 +284,8 @@ func paintBorderGlow(s *overlaySurface, nowMs int64) {
 	}
 	for y := 0; y < band; y++ {
 		for x := 0; x < w; x++ {
-			paint(x, y, float64(y), float64(x))                       // top, left->right
-			paint(x, h-1-y, float64(y), float64(w+h+(w-x)))          // bottom, right->left
+			paint(x, y, float64(y), float64(x))              // top, left->right
+			paint(x, h-1-y, float64(y), float64(w+h+(w-x))) // bottom, right->left
 		}
 	}
 	for x := 0; x < band; x++ {

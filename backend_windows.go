@@ -817,7 +817,6 @@ func platformClick(x, y int, button string, double bool) error {
 		return notSent("invalid_argument", "button must be left, right or middle")
 	}
 	agentOverlayShow(x, y)
-
 	if r, _, errno := procSetCursorPos.Call(uintptr(int32(x)), uintptr(int32(y))); r == 0 {
 		return notSent("input_failed", "SetCursorPos(%d,%d) failed: %v", x, y, errno)
 	}
@@ -847,7 +846,6 @@ func platformScroll(x, y, delta int, horizontal bool) error {
 			return notSent("invalid_argument", "scroll coordinates %d,%d are outside the primary display (%dx%d)", x, y, w, h)
 		}
 		agentOverlayShow(x, y)
-
 	if r, _, errno := procSetCursorPos.Call(uintptr(int32(x)), uintptr(int32(y))); r == 0 {
 			return notSent("input_failed", "SetCursorPos(%d,%d) failed: %v", x, y, errno)
 		}
@@ -1057,9 +1055,7 @@ func platformOpenURL(url string) error {
 // The bitmap is captured at the returned image size rather than materializing
 // full-resolution pixel buffers and resizing them afterwards.
 func platformScreenshot(maxWidth, quality int) (map[string]any, error) {
-
 	agentOverlaySuppress(true)
-
 	defer agentOverlaySuppress(false)
 	w, h := screenSize()
 	if w <= 0 || h <= 0 {
