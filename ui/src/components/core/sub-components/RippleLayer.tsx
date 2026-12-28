@@ -6,7 +6,6 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { motion, AnimatePresence, useReducedMotion, type MotionValue } from 'framer-motion';
 import { useHost, useHostEvents, useHostRect } from '../../../hooks/useHost';
-import { shadeTokens } from '../../../theme';
 
 const FORCED_SPRING = { type: 'spring', stiffness: 600, damping: 34 } as const;
 
@@ -31,7 +30,7 @@ export interface RippleLayerProps {
 export default function RippleLayer({
   color,
   opacity = 0.15,
-  transition = { type: 'spring', stiffness: 180, damping: 26 },
+  transition,
   forced = false,
   parentRef,
   mode = 'parent'
@@ -43,7 +42,7 @@ export default function RippleLayer({
   const rect = useHostRect(activeTarget);
   const [ripples, setRipples] = useState<Ripple[]>([]);
 
-  const maxDiameter = rect ? Math.hypot(rect.width, rect.height) * 2.5 : 0;
+  const maxDiameter = rect ? Math.hypot(rect.width, rect.height) * 2 : 0;
 
   useHostEvents(activeTarget, {
     click: (e: MouseEvent) => {
@@ -67,12 +66,7 @@ export default function RippleLayer({
     pointerEvents: 'none',
   };
 
-  const effectiveTransition = useMemo(() => {
-    if (reducedMotion) return { duration: 0 };
-    // No fade/blur (page-morph only): the ring grows and its border
-    // thins back to 0 instead of fading out.
-    return typeof transition === 'object' && transition !== null ? transition : {};
-  }, [transition, reducedMotion]);
+  const effectiveTransition = useMemo(() => reducedMotion ? { duration: 0 } : (transition && typeof transition === 'object' && ((transition as any).duration !== undefined || (transition as any).type) ? transition : { duration: 0.3, ease: [0.22, 1, 0.36, 1] }), [transition, reducedMotion]);
 
   if (forced) {
     return (
@@ -97,25 +91,22 @@ export default function RippleLayer({
         {ripples.map((ripple) => (
           <motion.div
             key={ripple.id}
-            // Ring painted with the Shade-DS custom-border technique
-            // (inset box-shadow), never a plain CSS border. Peak ring
-            // thickness is the exact Space.8XL token.
-            initial={{ width: 0, height: 0, boxShadow: `inset 0 0 0 0 ${typeof color === 'string' ? color : color.get()}` }}
-            animate={{
-              width: maxDiameter,
-              height: maxDiameter,
-              boxShadow: [
-                `inset 0 0 0 0 ${typeof color === 'string' ? color : color.get()}`,
-                `inset 0 0 0 ${shadeTokens.Space['8XL']}px ${typeof color === 'string' ? color : color.get()}`,
-                `inset 0 0 0 0 ${typeof color === 'string' ? color : color.get()}`,
-              ],
-            }}
+            // Soft filled wash (Shade-DS): scale-only, constant opacity, soft radial edge.
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            exit={{ scale: 1 }}
             style={{
               position: 'absolute',
               top: ripple.y,
               left: ripple.x,
-              borderRadius: shadeTokens.Radius.Full,
-              transform: 'translate(-50%, -50%)',
+              width: maxDiameter,
+              height: maxDiameter,
+              x: '-50%',
+              y: '-50%',
+              borderRadius: '50%',
+              backgroundColor: color as any,
+              WebkitMaskImage: 'radial-gradient(circle, black 55%, transparent 72%)',
+              maskImage: 'radial-gradient(circle, black 55%, transparent 72%)',
               opacity,
             }}
             transition={effectiveTransition}
