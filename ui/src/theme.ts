@@ -21,14 +21,6 @@ export const shadeBaseUnits = {
   Time: 100,
 } as const;
 
-/** Shared motion eases (StateLayer grow = ease-out, shrink = ease-in). */
-export const shadeEase = {
-  Out: [0.22, 1, 0.36, 1],
-  In: [0.4, 0, 1, 1],
-  Menu: [0.23, 1, 0.32, 1],
-  Check: [0.16, 1, 0.3, 1],
-} as const;
-
 export const shadeFonts = {
   Readable: "'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
   Display: "'Bebas Neue', 'Inter', system-ui, sans-serif",
@@ -101,18 +93,19 @@ export const shadeLightColors = {
     Surface: { 1: "#0f0f0f" },
     Content: { 1: "#f0f0f0" },
   },
-  Success: { Surface: { 1: "#E6F4EA" }, Content: { 1: "#137333" } },
-  Warning: { Surface: { 1: "#FFF8E1" }, Content: { 1: "#935200" } },
+  Success: { Surface: { 1: "#E6F4EA" }, Content: { 1: "#137333" } }, // Shade-DS 1ff5878: 3.70->5.24 WCAG on Surface, same hue
+  Warning: { Surface: { 1: "#FFF8E1" }, Content: { 1: "#935200" } }, // Shade-DS 1ff5878: 2.73->5.73 WCAG on Surface, same hue
   Error: { Surface: { 1: "#FBEAEB" }, Content: { 1: "#C5221F" } },
   Focus: { Surface: { 1: "#E3F2FD" }, Content: { 1: "#1565C0" } },
   Active: { Surface: { 1: "#F3E5F5" }, Content: { 1: "#6A1B9A" } },
 } as const;
 
-/** Shade-DS darkThemeColors; page Surface 1 = pod app-icon dark bg (#0A0C0F) */
+/** Shade-DS darkThemeColors exact; Surface 1 #121212 same as Starfall
+ *  so segmented-tab active color is identical everywhere (2026-12-29). */
 export const podIconDarkBg = "#0A0C0F";
 export const shadeDarkColors = {
   Base: {
-    Surface: { 1: podIconDarkBg, 2: "#1E1E1E", 3: "#333333" },
+    Surface: { 1: "#121212", 2: "#1E1E1E", 3: "#333333" },
     Content: { 1: "#E0E0E0", 2: "#AAAAAA", 3: "#777777" },
   },
   Accent: {
@@ -210,17 +203,6 @@ export const shadeTokens = {
   ...shadeDarkColors,
   ...shadeSharedTokens,
 } as const;
-
-/** Shared layout-morph motion (Shifat 2026-12-29): every layout size /
- * position change morphs, no jumpcuts, zero fade. Time.3x (300ms) +
- * shadeEase.Out — same duration/ease as the StateLayer grow, so hover
- * pill and layout morph move as one language. Single token reused by
- * Morph.tsx in every pod; never duplicate locally. */
-export const shadeMorphTransition = {
-  duration: shadeSharedTokens.Time["3x"] / 1000,
-  ease: shadeEase.Out,
-} as const;
-
 
 export const getShadePalette = (resolved: ShadeResolvedTheme) =>
   resolved === "light" ? shadeLightColors : shadeDarkColors;

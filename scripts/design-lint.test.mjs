@@ -12,7 +12,10 @@ const cases = [
   ['zero-fade', 'src/App.tsx', "style={{ transition: 'opacity 300ms', opacity: 1 }}", "style={{\n  transition: 'transform 300ms',\n  opacity: 1,\n}}"],
   ['buttons-48-auto', 'src/Button.tsx', "minHeight: 32", "minHeight: Space['5XL']"],
   ['ripple-soft', 'src/RippleLayer.tsx', "borderWidth: 2", "transform: scale(1)"],
-  ['pill', 'src/Search.tsx', "search borderRadius: Radius.L", "search borderRadius: Radius.Full"],
+  ['pill', 'src/Input.tsx', "input borderRadius: Radius.Full", "input borderRadius: Radius.L"],
+  // Pill exceptions: Toggle.tsx + chat-prompt composer (ignore-tagged).
+  ['pill', 'src/ChatRow.tsx', "row borderRadius: theme.radius['Radius.Full']", "row borderRadius: theme.radius['Radius.L']"],
+  ['pill', 'src/styles.css', ".composer { border-radius: var(--shade-radius-full); }", ".composer { border-radius: var(--shade-radius-full); } /* design-lint-ignore: chat prompt pill exception */"],
   ['sl-full-area', 'src/Card.tsx', "stateLayer inset: 4", "stateLayer inset: 0"],
   ['check-card', 'src/CheckRow.tsx', "<button onClick={toggle}>", "<div aria-expanded={open}>"],
   ['morph-layout', 'src/Accordion.tsx', "transition: max-height 300ms", "<motion.div layout>"],

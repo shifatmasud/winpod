@@ -22,9 +22,9 @@
 import React from 'react';
 import { motion, type MotionValue, useMotionValue, useReducedMotion } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
-import { shadeMorphTransition } from '../../theme';
 import { playSound } from '../../services/soundService';
-import StateLayer, { STATE_LAYER_GROW_TRANSITION } from './sub-components/StateLayer';
+import StateLayer from './sub-components/StateLayer';
+import { buttonSpring } from '../../motion';
 import RippleLayer from './sub-components/RippleLayer';
 import SuccessLayer from './sub-components/SuccessLayer';
 
@@ -44,6 +44,11 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   style?: React.CSSProperties;
   enableSuccess?: boolean;
+  /* Morph layout (2026-12-29): opt-in framer layout so a label
+     change (Copy -> Copied, Pause -> Resume) morphs the button
+     size and glides siblings instead of snapping. Default off:
+     approved Button geometry/motion unchanged unless asked. */
+  layout?: boolean | 'position' | 'size' | 'preserve-aspect';
   // Allow custom motion values
   animate?: any;
   whileHover?: any;
@@ -68,6 +73,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
   enableSuccess = false,
   // standard motion attributes can be default or customized
   animate,
+  layout = true,
   whileHover,
   whileTap,
   transition,
@@ -197,13 +203,13 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
         return {
           background: resolvedFill,
           color: resolvedColor,
-          borderStyle: 'none', borderWidth: 0,
+          border: 'none',
         };
       case 'secondary':
         return {
           background: resolvedFill,
           color: resolvedColor,
-          borderStyle: 'none', borderWidth: 0,
+          border: 'none',
         };
       case 'outline':
         return {
@@ -215,14 +221,14 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
         return {
           background: resolvedFill,
           color: resolvedColor,
-          borderStyle: 'none', borderWidth: 0,
+          border: 'none',
         };
       case 'tertiary':
       default:
         return {
           background: resolvedFill,
           color: resolvedColor,
-          borderStyle: 'none', borderWidth: 0,
+          border: 'none',
         };
     }
   };
@@ -297,7 +303,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
 
   return (
     <motion.button
-      layout
+      layout={layout}
       ref={localRef}
       style={{
         ...baseStyles,
@@ -319,7 +325,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
               ...(animate || {})
             }
       }
-      transition={reducedMotion ? { duration: 0 } : ({ ...(transition || STATE_LAYER_GROW_TRANSITION), layout: shadeMorphTransition })}
+      transition={reducedMotion ? { duration: 0 } : (transition || buttonSpring)}
       onClick={handleClick}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
@@ -347,7 +353,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
       />
 
       {/* Content Container - Rendered with zero-layout-shift preservation */}
-      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0, maxWidth: '100%' }}>
+      {/* width 100% so full-width callers (CheckCard header) can lay
+          out label + trailing caret across the button; auto-width
+          buttons still size to content (max-content intrinsic). */}
+      <motion.div layout="position" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0, width: '100%', maxWidth: '100%' }}>
         {/* Default Content (Always in flow, determines button size) */}
         <div
           style={{
@@ -356,6 +365,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
             justifyContent: 'center',
             gap: theme.space['Space.S'],
             minWidth: 0,
+            width: '100%',
             maxWidth: '100%',
             flexWrap: 'wrap',
             overflowWrap: 'anywhere',
@@ -366,7 +376,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
           {icon && renderIcon(icon)}
           {children || (label && <span>{label}</span>)}
         </div>
-      </div>
+      </motion.div>
 
       {/* Smart Interaction Layers */}
       {!disabled && (

@@ -5,8 +5,10 @@ import Button from './components/core/Button';
 import Input from './components/core/Input';
 import Toggle from './components/core/Toggle';
 import SegmentedTab from './components/core/SegmentedTab';
+import Accordion from './components/core/Accordion';
 import { AnimatePresence, MorphDiv, MorphExpand, MorphHeader, MorphPageSwap, MorphPresence, MorphRoot, MorphRow, MorphSection } from './components/core/sub-components/Morph';
-import { diffusedBorderColor, diffusedBorderStrongOpacity, getBorder1px, getBorder1pxEdge, getShadePalette, shadeEase, shadeFonts, shadeTokens, type ShadeResolvedTheme } from './theme';
+import { diffusedBorderColor, diffusedBorderStrongOpacity, getBorder1px, getBorder1pxEdge, getShadePalette, shadeFonts, shadeTokens, type ShadeResolvedTheme } from './theme';
+import { easeIn, easeOut } from './motion';
 
 /* Unified pod UI — byte-identical in DroidPod (fork), WinPod, BrowserPod.
    Layout reuses the current DroidPod app EXACTLY:
@@ -149,7 +151,6 @@ export default function PodShell(props: PodShellProps) {
   const [manualOpen, setManualOpen] = useState(!props.agentPrompt);
   const [protectionOpen, setProtectionOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
-  const [webhookOpen, setWebhookOpen] = useState(false);
   const p = getShadePalette(mode);
   const S = shadeTokens.Space, R = shadeTokens.Radius, T = shadeTokens.Type.Readable;
   const card: React.CSSProperties = { background: p.Base.Surface[2], borderRadius: R.XL, padding: S.XL, boxSizing: 'border-box', minWidth: 0, ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) };
@@ -206,15 +207,15 @@ export default function PodShell(props: PodShellProps) {
   // Content sits above with pointerEvents none, so a tap anywhere
   // on the card toggles it; nested action/extra controls opt back
   // into pointerEvents auto and keep their own Button layers.
-  // Expand/collapse morphs layout height (Time.3x, shadeEase) with
+  // Expand/collapse morphs layout height (Time.3x, motion easeOut) with
   // zero fade: detail is clipped-revealed at constant opacity and
   // sibling cards glide with the height change, never jumpcut.
   const morph: Transition = reducedMotion
     ? { duration: 0 }
-    : { duration: shadeTokens.Time['3x'] / 1000, ease: shadeEase.Out };
+    : { duration: shadeTokens.Time['3x'] / 1000, ease: easeOut };
   const morphIn: Transition = reducedMotion
     ? { duration: 0 }
-    : { duration: shadeTokens.Time['3x'] / 1000, ease: shadeEase.In };
+    : { duration: shadeTokens.Time['3x'] / 1000, ease: easeIn };
   const checkCard = (c: PodCheck, o: {
     id: string; open: boolean; onToggle: () => void;
     actionVariant: 'primary' | 'secondary';
@@ -233,7 +234,7 @@ export default function PodShell(props: PodShellProps) {
         <div style={{ position: 'relative', padding: S.L, pointerEvents: 'none', boxSizing: 'border-box' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: S.M, minHeight: S.XL + S.XS }}>
             {c.ok ? (
-              <span aria-hidden="true" style={{ flex: 'none', width: S.XL + S.XS, height: S.XL + S.XS, borderRadius: R.Full, background: p.Success.Content[1], color: p.Base.Surface[1], display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <span aria-hidden="true" style={{ flex: 'none', width: S.XL + S.XS, height: S.XL + S.XS, borderRadius: '50%', background: p.Success.Content[1], color: p.Base.Surface[1], display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Check size={S.L} weight="bold" />
               </span>
             ) : (
@@ -290,7 +291,7 @@ export default function PodShell(props: PodShellProps) {
         *::-webkit-scrollbar-thumb {
           --scrollbar-thumb-current: var(--shade-scrollbar-thumb);
           background: linear-gradient(to bottom, transparent 0 calc(50% - var(--shade-space-4xl)), var(--scrollbar-thumb-current) calc(50% - var(--shade-space-4xl)) calc(50% + var(--shade-space-4xl)), transparent calc(50% + var(--shade-space-4xl)) 100%);
-          border-radius: var(--shade-radius-full);
+          border-radius: var(--shade-radius-s);
         }
         *::-webkit-scrollbar-thumb:hover { --scrollbar-thumb-current: var(--shade-scrollbar-thumb-hover); }
         *::-webkit-scrollbar-thumb:active { --scrollbar-thumb-current: var(--shade-scrollbar-thumb-active); }
@@ -303,7 +304,7 @@ export default function PodShell(props: PodShellProps) {
             <h1 style={{ margin: 0, fontSize: T.Title.M.fontSize, lineHeight: T.Title.M.lineHeight, fontWeight: T.Title.M.fontWeight, whiteSpace: 'nowrap' }}>{props.name}</h1>
           </MorphDiv>
           <MorphDiv style={{ display: 'flex', alignItems: 'center', gap: S.M }}>
-            <MorphDiv style={{ flex: 'none' }}><Button variant="secondary" size="M" style={{ width: S['5XL'], height: S['5XL'], flex: 'none' }} aria-label={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            <MorphDiv style={{ flex: 'none' }}><Button variant="secondary" size="M" customFill={p.Base.Surface[3]} style={{ width: S['5XL'], height: S['5XL'], minWidth: S['5XL'], minHeight: S['5XL'], flex: 'none' }} aria-label={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               icon={mode === 'dark' ? <Sun size={S.XL - S.XS} weight="bold" /> : <Moon size={S.XL - S.XS} weight="bold" />} onClick={props.onToggleMode} /></MorphDiv>
             <MorphDiv style={{ width: `min(${S['9XL'] + S['5XL']}px, calc(100vw - ${S['9XL'] + S['5XL'] + S['5XL'] + S.XL + S.L + S.S}px))`, flex: 'none' }}>
               <SegmentedTab ariaLabel={`${props.name} pages`} layoutId="pod-pages" activeTab={page} onTabClick={props.onPage}
@@ -353,7 +354,7 @@ export default function PodShell(props: PodShellProps) {
           <MorphSection style={banner(paused || props.offline ? 'warning' : 'success')} aria-label="Status">
             <MorphDiv>
               <MorphDiv style={{ display: 'flex', alignItems: 'center', gap: S.S, flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
-                <span aria-hidden="true" style={{ flex: 'none', width: S.S, height: S.S, borderRadius: R.Full, background: paused || props.offline ? p.Warning.Content[1] : p.Success.Content[1] }} />
+                <span aria-hidden="true" style={{ flex: 'none', width: S.S, height: S.S, borderRadius: '50%', background: paused || props.offline ? p.Warning.Content[1] : p.Success.Content[1] }} />
                 <span style={{ color: paused || props.offline ? p.Warning.Content[1] : p.Success.Content[1], fontSize: T.Title.M.fontSize, fontWeight: T.Title.M.fontWeight }}>{paused ? 'Paused' : props.offline ? 'Offline' : 'Live'}</span>
               </MorphDiv>
               {body(props.pauseBody)}
@@ -444,7 +445,7 @@ export default function PodShell(props: PodShellProps) {
           <MorphSection style={card} aria-label="Network">
             {title('Network')}
             <MorphDiv style={{ marginTop: S.L }}>
-              <SegmentedTab nested ariaLabel="Network" layoutId="pod-network" activeTab={props.network.value} onTabClick={props.network.onChange} tabs={props.network.options} />
+              <SegmentedTab ariaLabel="Network" layoutId="pod-network" activeTab={props.network.value} onTabClick={props.network.onChange} tabs={props.network.options} />
             </MorphDiv>
             <MorphDiv style={{ marginTop: S.XS }}>{body(props.network.helper)}</MorphDiv>
             {divider}
@@ -493,9 +494,8 @@ export default function PodShell(props: PodShellProps) {
               {title('Notification webhook')}{label(props.webhook.status)}
             </MorphDiv>
             {body(props.webhook.body)}
-            <MorphDiv style={{ marginTop: S.L }}>{disclosure('Webhook settings', webhookOpen, setWebhookOpen)}</MorphDiv>
-            <MorphExpand open={!webhookOpen}>{body(props.webhook.note)}</MorphExpand>
-            <MorphExpand open={webhookOpen}><>
+            {body(props.webhook.note)}
+            <MorphDiv style={{ marginTop: S.M }}><Accordion title="Webhook settings">
               {fieldLabel('Webhook URL')}
               <Input style={{ boxSizing: 'border-box' }} ariaLabel="Webhook URL" value={props.webhook.url} placeholder="https://example.com/hook" onChange={e => props.webhook.onUrl(e.target.value)} />
               {fieldLabel('Signing secret (optional)')}
@@ -507,7 +507,7 @@ export default function PodShell(props: PodShellProps) {
                 <MorphDiv style={{ flex: 1 }}><Button variant="primary" size="L" style={{ width: '100%' }} label="Save" onClick={props.webhook.onSave} /></MorphDiv>
                 <MorphExpand open={props.webhook.status !== 'Off'} style={{ flex: 1 }}><Button variant="outline" size="L" style={{ width: '100%' }} label="Send Test" onClick={props.webhook.onTest} /></MorphExpand>
               </MorphDiv>
-            </></MorphExpand>
+            </Accordion></MorphDiv>
           </MorphSection>
           {props.settingsExtra}
         </> : null}
