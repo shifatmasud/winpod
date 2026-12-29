@@ -34,7 +34,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'tertiary';
 export type ButtonState = 'default' | 'error' | 'success';
 export type ButtonSize = 'S' | 'M' | 'L';
 
-export interface ButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'style' | 'className' | 'size'> {
+export interface ButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'style' | 'className'> {
   variant?: ButtonVariant;
   state?: ButtonState;
   size?: ButtonSize;
