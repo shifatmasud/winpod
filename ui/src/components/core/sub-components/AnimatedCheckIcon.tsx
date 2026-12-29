@@ -4,9 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import React from 'react';
+import { shadeEase, shadeTokens } from '../../../theme';
 import { motion, useReducedMotion } from 'framer-motion';
-import { shadeTokens } from '../../../theme';
-import { easeCheck } from '../../../motion';
 
 interface AnimatedCheckIconProps {
   size?: number;
@@ -19,7 +18,7 @@ interface AnimatedCheckIconProps {
  * Replaces standard Phosphor Check icons with a custom, high-fidelity animated SVG.
  */
 export const AnimatedCheckIcon: React.FC<AnimatedCheckIconProps> = ({ 
-  size = shadeTokens.Space.L,
+  size = shadeTokens.Space.L, 
   color = 'currentColor',
   strokeWidth = 24 // Increased from default 16 for better visibility at small UI scales
 }) => {
@@ -90,7 +89,7 @@ export const AnimatedCheckIcon: React.FC<AnimatedCheckIconProps> = ({
             transition: {
               pathLength: { 
                 duration: (shadeTokens.Time["4x"] + shadeTokens.Time["1x"] / 2) / 1000, 
-                ease: easeCheck,
+                ease: shadeEase.Check,
                 delay: 0.05
               },
               scale: { 

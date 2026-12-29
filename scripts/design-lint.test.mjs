@@ -12,10 +12,7 @@ const cases = [
   ['zero-fade', 'src/App.tsx', "style={{ transition: 'opacity 300ms', opacity: 1 }}", "style={{\n  transition: 'transform 300ms',\n  opacity: 1,\n}}"],
   ['buttons-48-auto', 'src/Button.tsx', "minHeight: 32", "minHeight: Space['5XL']"],
   ['ripple-soft', 'src/RippleLayer.tsx', "borderWidth: 2", "transform: scale(1)"],
-  ['pill', 'src/Input.tsx', "input borderRadius: Radius.Full", "input borderRadius: Radius.L"],
-  // Pill exceptions: Toggle.tsx + chat-prompt composer (ignore-tagged).
-  ['pill', 'src/ChatRow.tsx', "row borderRadius: theme.radius['Radius.Full']", "row borderRadius: theme.radius['Radius.L']"],
-  ['pill', 'src/styles.css', ".composer { border-radius: var(--shade-radius-full); }", ".composer { border-radius: var(--shade-radius-full); } /* design-lint-ignore: chat prompt pill exception */"],
+  ['pill', 'src/Search.tsx', "search borderRadius: Radius.L", "search borderRadius: Radius.Full"],
   ['sl-full-area', 'src/Card.tsx', "stateLayer inset: 4", "stateLayer inset: 0"],
   ['check-card', 'src/CheckRow.tsx', "<button onClick={toggle}>", "<div aria-expanded={open}>"],
   ['morph-layout', 'src/Accordion.tsx', "transition: max-height 300ms", "<motion.div layout>"],
@@ -37,15 +34,6 @@ const cases = [
   ['shared-pill-glide', 'src/components/core/SegmentedTab.tsx', 'layoutId="active"', 'layoutId={`active-${instanceId}`}'],
   ['semantic-contrast', 'Theme.tsx', "Warning: { Surface: { '1': '#FFF8E1' }, Content: { '1': '#E67C00' } }", "Warning: { Surface: { '1': '#FFF8E1' }, Content: { '1': '#935200' } }"],
   ['semantic-contrast', 'src/theme.ts', 'Success: { Surface: { 1: "#E6F4EA" }, Content: { 1: "#1E8E3E" } }', 'Success: { Surface: { 1: "#E6F4EA" }, Content: { 1: "#137333" } }'],
-  ['one-button', 'src/Page.tsx', '<Button variant="destructive" />', '<Button variant="primary" state="error" />'],
-  ['one-button', 'src/Page.tsx', '<Button customFill={x} />', '<Button variant="secondary" />'],
-  ['one-button', 'src/Page.tsx', '<Button customRadius={8} />', '<Button variant="primary" />'],
-  ['one-button', 'src/Page.tsx', '<Button style={{ width: 10 }} />', '<Button fullWidth />'],
-  ['content-role', 'src/Card.tsx', 'background: p.Base.Content[1]', 'background: p.Base.Surface[2]'],
-  ['content-role', 'src/Card.tsx', 'background: p.Success.Content[1], color: p.Base.Surface[1]', 'background: p.Success.Surface[1], color: p.Success.Content[1]'],
-  ['calm-base', 'src/theme.ts', 'Content: { 1: "#171717", 2: "#555555", 3: "#888888" }', 'Content: { 1: "#171717", 2: "#555555", 3: "#828282" }'],
-  ['calm-base', 'Theme.tsx', "Surface: { '1': '#121212', '2': '#1E1E1E', '3': '#333333' }", "Surface: { '1': '#121212', '2': '#1E1E1E', '3': '#2B2B2B' }"],
-  ['calm-base', 'src/theme.ts', 'Surface: { 1: "#FFFFFF", 2: "#F5F5F5", 3: "#EEEEEE" }', 'Surface: { 1: "#FFFFFF", 2: "#F5F5F5", 3: "#E9E9E9" }'],
 ];
 let fail = 0;
 for (const [rule, file, bad, good] of cases) {

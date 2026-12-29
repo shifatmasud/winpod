@@ -29,14 +29,14 @@
  *
  * Zero fade / opacity animation anywhere (Shifat 2026-12-27/29):
  * height, position and size only, fully opaque throughout.
- * One shared transition token: stateLayerGrowTransition (DroidPod
- * motion.ts, Time.3x = 300ms, easeOut) — the same duration/ease as the
+ * One shared transition token: shadeMorphTransition (Shade-DS
+ * Time.3x = 300ms, shadeEase.Out) — the same duration/ease as the
  * StateLayer grow, so hover pill and layout morph move as one
  * language. Reduced motion collapses every morph to instant.
  */
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'framer-motion';
-import { stateLayerGrowTransition } from '../../../motion';
+import { shadeMorphTransition } from '../../../theme';
 
 type MorphProps = {
   children?: React.ReactNode;
@@ -49,7 +49,7 @@ type MorphProps = {
 
 const useMorphTransition = () => {
   const reducedMotion = useReducedMotion();
-  return reducedMotion ? { duration: 0 } : stateLayerGrowTransition;
+  return reducedMotion ? { duration: 0 } : shadeMorphTransition;
 };
 
 /** One LayoutGroup for the whole shell (nested layout propagation). */

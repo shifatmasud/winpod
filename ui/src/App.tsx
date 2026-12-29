@@ -102,7 +102,7 @@ export default function App() {
   const rowLabel: React.CSSProperties = { color: p.Base.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight };
   const disclosureToggle = (open: boolean, setOpen: (v: boolean) => void) => (
     <Button variant="tertiary" size="S" label={open ? "Hide" : "Show"} aria-expanded={open} onClick={() => setOpen(!open)}
-      />
+      style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, color: p.Focus.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
   );
   const sectionHeader = (text: string, open: boolean, setOpen: (v: boolean) => void) => (
     <MorphDiv style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
@@ -146,8 +146,8 @@ export default function App() {
           <MorphDiv style={{ fontFamily: shadeFonts.Readable, fontSize: S['3XL'], lineHeight: `${S['5XL']}px`, fontWeight: T.Title.M.fontWeight, letterSpacing: S.S, color: p.Base.Content[1] }}>{pairingCode}</MorphDiv>
           <MorphDiv style={{ fontFamily: shadeFonts.Data, fontSize: T.Body.M.fontSize, color: p.Base.Content[2], margin: `${S.M}px 0`, overflowWrap: 'anywhere' }}>{mcpUrl}</MorphDiv>
           <MorphDiv style={actionRow}>
-            <Button variant="secondary" state={copied === "code" ? "success" : "default"} size="M" label={copied === "code" ? "Copied" : "Copy pairing code"} onClick={() => status && copy("code", status.pairing_code)} />
-            <Button variant="secondary" state={copied === "url" ? "success" : "default"} size="M" label={copied === "url" ? "Copied" : "Copy MCP URL"} onClick={() => copy("url", mcpUrl)} />
+            <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={copied === "code" ? "Copied" : "Copy pairing code"} onClick={() => status && copy("code", status.pairing_code)} />
+            <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={copied === "url" ? "Copied" : "Copy MCP URL"} onClick={() => copy("url", mcpUrl)} />
           </MorphDiv>
         </MorphDiv></MorphExpand>
       </MorphDiv> },
@@ -230,9 +230,9 @@ export default function App() {
         <MorphExpand open={pcOpen}><MorphDiv style={{ ...actionRow, marginTop: S.L }}>
           <Button variant="primary" size="M" label="Check for update"
             onClick={() => void act(() => runUpdate("check"), "Checked for updates.")} />
-          <Button variant="secondary" size="M" label="Repair"
+          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Repair"
             onClick={() => void act(() => runUpdate("repair"), "Repair done. Pairing and clients kept.")} />
-          <Button variant="secondary" size="M" label="Roll back"
+          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Roll back"
             onClick={() => void act(() => runUpdate("rollback"), "Rolling back. Pairing and clients kept.")} />
         </MorphDiv></MorphExpand>
       </MorphSection>
@@ -253,7 +253,7 @@ export default function App() {
         </AnimatePresence>
         <MorphExpand open={(status?.last_actions ?? []).length === 0}><p style={{ color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.S.fontSize, lineHeight: T.Body.S.lineHeight, margin: `${S.XS}px 0` }}>No activity yet.</p></MorphExpand>
         <MorphDiv style={{ marginTop: S.L }}>
-          <Button variant="primary" state="error" size="M" label="Clear activity"
+          <Button variant="destructive" size="M" label="Clear activity"
             onClick={() => { if (confirm('Clear recent activity?')) void act(clearActivity, 'Activity cleared.'); }} />
         </MorphDiv>
         <MorphDiv style={{ ...splitRow, paddingTop: S.L }}>

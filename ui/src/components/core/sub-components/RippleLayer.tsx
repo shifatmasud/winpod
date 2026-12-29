@@ -6,7 +6,7 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { motion, AnimatePresence, useReducedMotion, type MotionValue } from 'framer-motion';
 import { useHost, useHostEvents, useHostRect } from '../../../hooks/useHost';
-import { shadeTokens } from '../../../theme';
+import { shadeEase, shadeTokens } from '../../../theme';
 
 const FORCED_SPRING = { type: 'spring', stiffness: 600, damping: 34 } as const;
 
@@ -67,7 +67,7 @@ export default function RippleLayer({
     pointerEvents: 'none',
   };
 
-  const effectiveTransition = useMemo(() => reducedMotion ? { duration: 0 } : (transition && typeof transition === 'object' && ((transition as any).duration !== undefined || (transition as any).type) ? transition : { duration: shadeTokens.Time['3x'] / 1000, ease: 'easeOut' }), [transition, reducedMotion]);
+  const effectiveTransition = useMemo(() => reducedMotion ? { duration: 0 } : (transition && typeof transition === 'object' && ((transition as any).duration !== undefined || (transition as any).type) ? transition : { duration: shadeTokens.Time['3x'] / 1000, ease: shadeEase.Out }), [transition, reducedMotion]);
 
   if (forced) {
     return (

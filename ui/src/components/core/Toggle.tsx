@@ -6,21 +6,17 @@
  * STARFALL ADAPTATION NOTE (exact code + dependencies, 2026-12-22):
  * - Imports adapted to ./sub-components/theme-shim and ../../services/soundService
  *   (exact Shade-DS Theme.tsx tokens + sound service, already in Starfall).
- * - Monochrome only (Shifat's pick): active track uses Accent.Surface[1]
+ * - Monochrome only (Shifat's pick): active track uses Base.Content[1]
  *   instead of upstream purple Active.Content[1]. Nothing else recolored.
  * - Optional label (SwitchRow already renders label/description/state),
  *   disabled, and switch semantics (role/aria-checked/keyboard) on the track;
  *   upstream geometry, springs, clip reveal, stretch and sound unchanged.
- * - Keyboard focus-visible ring (Shifat 2026-12-29): Theme.tsx
- *   getOutline2px Focus token on the 48px hit wrapper (an inner
- *   ring on the track would be covered by its active/thumb layers),
- *   same pattern as
- *   PodShell CheckCard; pointer focus shows no ring.
  */
-import React, { useEffect, useState } from 'react';
-import { motion, useMotionValue, useReducedMotion, useSpring, useTransform, AnimatePresence } from 'framer-motion';
+import React, { useEffect } from 'react';
+import { motion, useMotionValue, useSpring, useTransform, AnimatePresence } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
 import { playSound } from '../../services/soundService';
+import { shadeMorphTransition } from '../../theme';
 
 interface ToggleProps {
   label?: string;
@@ -32,10 +28,8 @@ interface ToggleProps {
 
 const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onToggle }) => {
   const { theme } = useTheme();
-  const [focused, setFocused] = useState(false);
-  const reducedMotion = useReducedMotion();
 
-  const activeColor = theme.Color.Accent.Surface[1];
+  const activeColor = theme.Color.Base.Content[1];
 
   // Thumb travel = exact Space.L token (track Space.3XL - thumb Space.L
      // - Space.XS padding each side); never a raw spacing number.
@@ -47,13 +41,13 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
     motionX.set(isOn ? travel : 0);
   }, [isOn, motionX, travel]);
 
-  const clampedX = useTransform(reducedMotion ? motionX : springX, v => Math.min(travel, Math.max(0, v)));
-  const scaleX = useTransform(clampedX, [0, travel / 2, travel], reducedMotion ? [1, 1, 1] : [1, 1.75, 1]);
+  const clampedX = useTransform(springX, v => Math.min(travel, Math.max(0, v)));
+  const scaleX = useTransform(clampedX, [0, travel / 2, travel], [1, 1.75, 1]);
 
   const trackStyle: React.CSSProperties = {
     width: theme.space['Space.3XL'],
     height: theme.space['Space.XL'],
-    borderRadius: theme.radius['Radius.Full'], // pill exceptions: toggles pill, thumb circle (2026-12-29)
+    borderRadius: theme.radius['Radius.Full'],
     display: 'flex',
     alignItems: 'center',
     padding: theme.space['Space.XS'],
@@ -63,14 +57,13 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
     overflow: 'hidden',
     backgroundColor: theme.Color.Base.Surface[3],
     boxSizing: 'border-box',
-    outline: 'none',
     opacity: disabled ? theme.opacity['Opacity.Disabled'] : undefined,
   };
 
   const thumbStyle: React.CSSProperties = {
     width: theme.space['Space.L'],
     height: theme.space['Space.L'],
-    borderRadius: '50%',
+    borderRadius: theme.radius['Radius.Full'],
     backgroundColor: theme.Color.Base.Surface[1],
     boxShadow: theme.effects['Effect.Shadow.Drop.1'],
     position: 'relative',
@@ -84,7 +77,6 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
   };
 
   const track = (
-    <div onClick={activate} style={{ minWidth: theme.space['Space.5XL'], minHeight: theme.space['Space.5XL'], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, borderRadius: theme.radius['Radius.Full'], ...(focused && !disabled ? theme.border.getOutline2px(theme.Color.Focus.Content['1']) : {}) }}>
     <motion.div
       role="switch"
       aria-checked={isOn}
@@ -92,8 +84,6 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
       aria-disabled={disabled || undefined}
       tabIndex={disabled ? -1 : 0}
       style={trackStyle}
-      onFocus={(e) => setFocused(e.currentTarget.matches(':focus-visible'))}
-      onBlur={() => setFocused(false)}
       onClick={(e) => {
         e.stopPropagation();
         activate();
@@ -113,7 +103,7 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
             initial={{ clipPath: 'inset(0 100% 0 0)' }}
             animate={{ clipPath: 'inset(0 0% 0 0)' }}
             exit={{ clipPath: 'inset(0 0 0 100%)' }}
-            transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 200, damping: 22 }}
+            transition={{ type: 'spring', stiffness: 200, damping: 22 }}
             style={{
               position: 'absolute',
               inset: 0,
@@ -125,7 +115,7 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
       </AnimatePresence>
       <motion.div
         layout="size"
-        transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 220, damping: 22 }}
+        transition={{ type: 'spring', stiffness: 220, damping: 22 }}
         style={{
           ...thumbStyle,
           x: clampedX,
@@ -135,18 +125,25 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
         }}
       />
     </motion.div>
-    </div>
   );
 
-  if (!label) return track;
+  // 48x48 touch target (Space.5XL) around the exact Shade track:
+  // geometry/look unchanged, hit area meets the button floor.
+  const hitArea = (
+    <motion.div layout transition={shadeMorphTransition} onClick={() => activate()} style={{ minWidth: theme.space['Space.5XL'], minHeight: theme.space['Space.5XL'], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: disabled ? 'not-allowed' : 'pointer' }}>
+      {track}
+    </motion.div>
+  );
+
+  if (!label) return hitArea;
 
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+    <motion.div layout transition={shadeMorphTransition} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
       <label style={{ ...theme.Type.Readable.Label.S, color: theme.Color.Base.Content[2] }}>
         {label}
       </label>
-      {track}
-    </div>
+      {hitArea}
+    </motion.div>
   );
 };
 

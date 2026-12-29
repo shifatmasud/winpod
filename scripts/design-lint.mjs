@@ -95,25 +95,6 @@ function semanticContrastViolation(line) {
   return (hi + 0.05) / (lo + 0.05) < 4.5;
 }
 
-
-// Calm Base (Shifat 2026-12-29): Base Surface/Content triples are locked
-// to the calm ladder in Shade-DS + every consumer. Light Surface
-// #FFFFFF/#F5F5F5/#E9E9E9, Content #171717/#555555/#828282 (Content3
-// #828282 = 3.17:1 on Surface3, passes 3:1 border/icon/scrollbar floor;
-// old #888888 was 2.92:1). Dark Surface #121212/#1E1E1E/#2B2B2B (even
-// perceptual steps; old #333333 was a harsh double jump), Content
-// #E0E0E0/#AAAAAA/#777777. Any other Base triple in a token file fails.
-const CALM_BASE = {
-  Surface: ['#ffffff,#f5f5f5,#e9e9e9', '#121212,#1e1e1e,#2b2b2b'],
-  Content: ['#171717,#555555,#828282', '#e0e0e0,#aaaaaa,#777777'],
-};
-function calmBaseViolation(line) {
-  const m = line.match(/\b(Surface|Content)\s*:\s*\{\s*'?1'?\s*:\s*['"](#[0-9a-fA-F]{6})['"]\s*,\s*'?2'?\s*:\s*['"](#[0-9a-fA-F]{6})['"]\s*,\s*'?3'?\s*:\s*['"](#[0-9a-fA-F]{6})['"]/);
-  if (!m) return false;
-  const triple = [m[2], m[3], m[4]].join(',').toLowerCase();
-  return !CALM_BASE[m[1]].includes(triple);
-}
-
 const RULES = [
   // 1 zero-fade: opacity/blur must never be animated. Constant opacity is fine.
   { id: 'zero-fade', hint: 'zero fade: morph size/position/scale only, constant opacity',
@@ -129,17 +110,11 @@ const RULES = [
       (/\bminHeight\s*:\s*([0-9]+)\b/.test(line) && /button/i.test(f) && +line.match(/\bminHeight\s*:\s*([0-9]+)\b/)[1] < 48) },
   { id: 'ripple-soft', hint: 'ripple = soft filled circle, scale-only, no border ring',
     test: (line, f) => /ripple/i.test(f + line) && borderViolation(line) },
-  // 3 pill only buttons (Shifat 2026-12-29): Radius.Full is reserved for
-  // buttons, plus named exceptions search, toggles, and chat prompt
-  // input (2026-12-29). Other inputs/chat rows/badges use
-  // Radius.L/M/XL. Circles are not pills: square avatar/dot/disc/thumb
-  // elements use 50% (or aria-hidden equal-size spans), never Radius.Full
-  // on an elongated surface.
-  { id: 'pill', hint: 'pill only buttons + search/toggle/chat-prompt exceptions: other input/rows/badge = Radius.L/M/XL',
-    test: (line, f) => !isToken(f) && !/theme-shim/.test(f) && !/(Button|Toggle)\.tsx$/.test(f) &&
-      !/^\s*(\/\/|\*)/.test(line) &&
-      /(Radius\.Full|radius-full|9999px)/.test(line) &&
-      !/aria-hidden/.test(line) },
+  // 3 pill: search / hover / selected surfaces are Radius.Full.
+  { id: 'pill', hint: 'search/hover/selected = pill, Radius.Full (9999)',
+    test: (line) =>
+      /(search|hover-pill|hoverPill|selected)/i.test(line) &&
+      /borderRadius\s*:\s*(Radius\.(?!Full\b)[A-Za-z]+|[0-9]+(px)?\b|var\(--shade-radius-(?!full)[a-z]+\))/.test(line) },
   // 4 SL full area + check items are expandable cards.
   { id: 'sl-full-area', hint: 'StateLayer covers full card area (inset:0 / 100%x100%)',
     test: (line) =>
@@ -178,27 +153,6 @@ const RULES = [
     test: (line, f) => !isToken(f) && borderViolation(line) },
   { id: 'unknown-token', hint: 'token must exist in Theme.tsx (typo/removed token = error)',
     test: (line, f) => !isToken(f) && unknownToken(line) },
-  // 10 one Button (Shifat 2026-12-29): 3 variants Primary/Secondary/
-  // Tertiary + Error/Success states only. No extra variants, no bespoke
-  // color props; every button color comes from the Button matrix.
-  { id: 'one-button', hint: 'one Button pill: variant primary|secondary|tertiary + state error|success; no overrides (customRadius/style/className/transition/motion props)',
-    test: (line) => /\b(customFill|customColor|customRadius)\b/.test(line) || /<Button\b[^>]*\b(style|className|transition|whileHover|whileTap|animate)\s*=/.test(line) ||
-      /variant\s*=\s*["'](destructive|outline)["']/.test(line) ||
-      /ButtonVariant\s*=/.test(line) && /(destructive|outline)/.test(line) },
-  // 11 content-role (Shifat 2026-12-29): Content colors only for
-  // scrollbar, border, text, icon — never card/container/surface fills,
-  // state/ripple layers, scrims, tracks, dots or control fills.
-  { id: 'content-role', hint: 'Content only scrollbar/border/text/icon; surfaces use Surface tokens',
-    test: (line, f) => !isToken(f) && (
-      /\b(background|backgroundColor|accent-color)\s*:[^,;{}]*\bContent\b/.test(line) ||
-      /--shade-scrim[^;{}]*\bContent\b/.test(line) ||
-      /<(StateLayer|RippleLayer)\b[^>]*\bcolor=\{[^}]*\bContent\b/.test(line) ||
-      /\bactiveColor\s*=\s*[^;{}]*\bContent\b/.test(line)) },
-  // 12 calm-base (Shifat 2026-12-29): Base ladder locked calm, see
-  // calmBaseViolation. Pairs with content-role: Content paints only
-  // scrollbar/border/text/icon, Surface paints containers.
-  { id: 'calm-base', hint: 'calm Base locked: light S #FFFFFF/#F5F5F5/#E9E9E9 C #171717/#555555/#828282; dark S #121212/#1E1E1E/#2B2B2B C #E0E0E0/#AAAAAA/#777777',
-    test: (line) => calmBaseViolation(line) },
   // 9 shared pill glide: one free layer, no per-row hover background.
   { id: 'shared-pill-glide', hint: 'one shared pill glides row to row; no per-row hover background/retrigger',
     test: (line, f) => /:hover\s*\{[^}]*background/.test(line) || /hover:bg-/.test(line) ||

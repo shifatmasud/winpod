@@ -7,24 +7,24 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion, type MotionValue } from 'framer-motion';
 import { useHost, useHostEvents, useHostRect } from '../../../hooks/useHost';
 import { shadeTokens } from '../../../theme';
-import { easeIn, easeOut } from '../../../motion';
 
 // Hover StateLayer (Shifat 2026-12-24): ease-out grow, ease-in
 // shrink, both exactly 300ms — the Shade-DS Time["3x"] token, never
 // a raw number. Gentle named eases: the old ease-out-quint curve
 // reached most of its size early, so 300ms still felt too fast.
 // Exported once and reused by every hover surface (Button,
-// PodShell CheckCard, SegmentedTab) — no duplicate hover constants.
+// HoverPillRows, SegmentedTab) — no duplicate hover constants.
 export const STATE_LAYER_GROW_TRANSITION = {
   duration: shadeTokens.Time["3x"] / 1000,
-  ease: easeOut,
+  ease: 'easeOut',
 } as const;
 export const STATE_LAYER_SHRINK_TRANSITION = {
   duration: shadeTokens.Time["3x"] / 1000,
-  ease: easeIn,
+  ease: 'easeIn',
 } as const;
-/* Glide reuses the grow transition (SegmentedTab selected pill):
-   transform/layout only, never opacity. */
+// Row-to-row move = grow transition (Starfall canonical
+// stateLayerMoveTransition): same free layer glides by transform
+// x/y at 300ms ease-out, never a fast spring, never top/left.
 export const STATE_LAYER_MOVE_TRANSITION = STATE_LAYER_GROW_TRANSITION;
 const FORCED_SPRING = { type: 'spring', stiffness: 600, damping: 34 } as const;
 
@@ -152,12 +152,15 @@ export default function StateLayer({
                 position: 'absolute',
                 left: currentX,
                 top: currentY,
+                // Fixed diameter, grow/shrink by scale ONLY at
+                // constant opacity (Shifat 2026-12-27, Starfall
+                // canonical) — never animated width/height.
                 width: maxDiameter,
                 height: maxDiameter,
                 x: '-50%',
                 y: '-50%',
                 backgroundColor: color as any,
-                borderRadius: '50%',
+                borderRadius: shadeTokens.Radius.Full,
                 opacity: opacity,
               }}
               initial={{ scale: 0 }}
