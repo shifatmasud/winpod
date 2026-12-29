@@ -41,6 +41,9 @@ const cases = [
   ['one-button', 'src/Page.tsx', '<Button customFill={x} />', '<Button variant="secondary" />'],
   ['content-role', 'src/Card.tsx', 'background: p.Base.Content[1]', 'background: p.Base.Surface[2]'],
   ['content-role', 'src/Card.tsx', 'background: p.Success.Content[1], color: p.Base.Surface[1]', 'background: p.Success.Surface[1], color: p.Success.Content[1]'],
+  ['calm-base', 'src/theme.ts', 'Content: { 1: "#171717", 2: "#555555", 3: "#888888" }', 'Content: { 1: "#171717", 2: "#555555", 3: "#828282" }'],
+  ['calm-base', 'Theme.tsx', "Surface: { '1': '#121212', '2': '#1E1E1E', '3': '#333333' }", "Surface: { '1': '#121212', '2': '#1E1E1E', '3': '#2B2B2B' }"],
+  ['calm-base', 'src/theme.ts', 'Surface: { 1: "#FFFFFF", 2: "#F5F5F5", 3: "#EEEEEE" }', 'Surface: { 1: "#FFFFFF", 2: "#F5F5F5", 3: "#E9E9E9" }'],
 ];
 let fail = 0;
 for (const [rule, file, bad, good] of cases) {

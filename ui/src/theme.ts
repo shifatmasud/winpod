@@ -87,7 +87,7 @@ export const geminiSaturatedColors = {
 export const shadeLightColors = {
   Base: {
     Surface: { 1: "#FFFFFF", 2: "#F5F5F5", 3: "#E9E9E9" },
-    Content: { 1: "#171717", 2: "#555555", 3: "#888888" },
+    Content: { 1: "#171717", 2: "#555555", 3: "#828282" },
   },
   Accent: {
     Surface: { 1: "#0f0f0f" },

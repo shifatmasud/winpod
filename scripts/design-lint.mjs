@@ -95,6 +95,25 @@ function semanticContrastViolation(line) {
   return (hi + 0.05) / (lo + 0.05) < 4.5;
 }
 
+
+// Calm Base (Shifat 2026-12-29): Base Surface/Content triples are locked
+// to the calm ladder in Shade-DS + every consumer. Light Surface
+// #FFFFFF/#F5F5F5/#E9E9E9, Content #171717/#555555/#828282 (Content3
+// #828282 = 3.17:1 on Surface3, passes 3:1 border/icon/scrollbar floor;
+// old #888888 was 2.92:1). Dark Surface #121212/#1E1E1E/#2B2B2B (even
+// perceptual steps; old #333333 was a harsh double jump), Content
+// #E0E0E0/#AAAAAA/#777777. Any other Base triple in a token file fails.
+const CALM_BASE = {
+  Surface: ['#ffffff,#f5f5f5,#e9e9e9', '#121212,#1e1e1e,#2b2b2b'],
+  Content: ['#171717,#555555,#828282', '#e0e0e0,#aaaaaa,#777777'],
+};
+function calmBaseViolation(line) {
+  const m = line.match(/\b(Surface|Content)\s*:\s*\{\s*'?1'?\s*:\s*['"](#[0-9a-fA-F]{6})['"]\s*,\s*'?2'?\s*:\s*['"](#[0-9a-fA-F]{6})['"]\s*,\s*'?3'?\s*:\s*['"](#[0-9a-fA-F]{6})['"]/);
+  if (!m) return false;
+  const triple = [m[2], m[3], m[4]].join(',').toLowerCase();
+  return !CALM_BASE[m[1]].includes(triple);
+}
+
 const RULES = [
   // 1 zero-fade: opacity/blur must never be animated. Constant opacity is fine.
   { id: 'zero-fade', hint: 'zero fade: morph size/position/scale only, constant opacity',
@@ -175,6 +194,11 @@ const RULES = [
       /--shade-scrim[^;{}]*\bContent\b/.test(line) ||
       /<(StateLayer|RippleLayer)\b[^>]*\bcolor=\{[^}]*\bContent\b/.test(line) ||
       /\bactiveColor\s*=\s*[^;{}]*\bContent\b/.test(line)) },
+  // 12 calm-base (Shifat 2026-12-29): Base ladder locked calm, see
+  // calmBaseViolation. Pairs with content-role: Content paints only
+  // scrollbar/border/text/icon, Surface paints containers.
+  { id: 'calm-base', hint: 'calm Base locked: light S #FFFFFF/#F5F5F5/#E9E9E9 C #171717/#555555/#828282; dark S #121212/#1E1E1E/#2B2B2B C #E0E0E0/#AAAAAA/#777777',
+    test: (line) => calmBaseViolation(line) },
   // 9 shared pill glide: one free layer, no per-row hover background.
   { id: 'shared-pill-glide', hint: 'one shared pill glides row to row; no per-row hover background/retrigger',
     test: (line, f) => /:hover\s*\{[^}]*background/.test(line) || /hover:bg-/.test(line) ||
