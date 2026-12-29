@@ -39,6 +39,8 @@ const cases = [
   ['semantic-contrast', 'src/theme.ts', 'Success: { Surface: { 1: "#E6F4EA" }, Content: { 1: "#1E8E3E" } }', 'Success: { Surface: { 1: "#E6F4EA" }, Content: { 1: "#137333" } }'],
   ['one-button', 'src/Page.tsx', '<Button variant="destructive" />', '<Button variant="primary" state="error" />'],
   ['one-button', 'src/Page.tsx', '<Button customFill={x} />', '<Button variant="secondary" />'],
+  ['content-role', 'src/Card.tsx', 'background: p.Base.Content[1]', 'background: p.Base.Surface[2]'],
+  ['content-role', 'src/Card.tsx', 'background: p.Success.Content[1], color: p.Base.Surface[1]', 'background: p.Success.Surface[1], color: p.Success.Content[1]'],
 ];
 let fail = 0;
 for (const [rule, file, bad, good] of cases) {

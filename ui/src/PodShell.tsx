@@ -234,7 +234,7 @@ export default function PodShell(props: PodShellProps) {
         <div style={{ position: 'relative', padding: S.L, pointerEvents: 'none', boxSizing: 'border-box' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: S.M, minHeight: S.XL + S.XS }}>
             {c.ok ? (
-              <span aria-hidden="true" style={{ flex: 'none', width: S.XL + S.XS, height: S.XL + S.XS, borderRadius: '50%', background: p.Success.Content[1], color: p.Base.Surface[1], display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <span aria-hidden="true" style={{ flex: 'none', width: S.XL + S.XS, height: S.XL + S.XS, borderRadius: '50%', background: p.Success.Surface[1], color: p.Success.Content[1], display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Check size={S.L} weight="bold" />
               </span>
             ) : (
@@ -354,7 +354,7 @@ export default function PodShell(props: PodShellProps) {
           <MorphSection style={banner(paused || props.offline ? 'warning' : 'success')} aria-label="Status">
             <MorphDiv>
               <MorphDiv style={{ display: 'flex', alignItems: 'center', gap: S.S, flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
-                <span aria-hidden="true" style={{ flex: 'none', width: S.S, height: S.S, borderRadius: '50%', background: paused || props.offline ? p.Warning.Content[1] : p.Success.Content[1] }} />
+                <span aria-hidden="true" style={{ flex: 'none', width: S.S, height: S.S, borderRadius: '50%', background: paused || props.offline ? p.Warning.Surface[1] : p.Success.Surface[1], ...getBorder1px(diffusedBorderColor(paused || props.offline ? p.Warning.Content[1] : p.Success.Content[1])) }} />
                 <span style={{ color: paused || props.offline ? p.Warning.Content[1] : p.Success.Content[1], fontSize: T.Title.M.fontSize, fontWeight: T.Title.M.fontWeight }}>{paused ? 'Paused' : props.offline ? 'Offline' : 'Live'}</span>
               </MorphDiv>
               {body(props.pauseBody)}

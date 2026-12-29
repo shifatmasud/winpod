@@ -333,14 +333,14 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
         <>
           <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', borderRadius: 'inherit', pointerEvents: 'none', zIndex: 2 }}>
             <StateLayer 
-              color={resolvedColor} 
+              color={semantic ? semantic.Surface['1'] : theme.Color.Accent.Surface['1']} 
               opacity={theme.opacity['Opacity.Hover']}
               parentRef={localRef}
             />
           </div>
           <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', borderRadius: 'inherit', pointerEvents: 'none', zIndex: 2 }}>
             <RippleLayer 
-              color={resolvedColor}
+              color={semantic ? semantic.Surface['1'] : theme.Color.Accent.Surface['1']}
               opacity={theme.opacity['Opacity.Pressed']}
               parentRef={localRef}
             />

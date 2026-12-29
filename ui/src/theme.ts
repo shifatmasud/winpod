@@ -86,8 +86,8 @@ export const geminiSaturatedColors = {
 /** Exact lightThemeColors from shifatmasud/Shade-DS/blob/main/Theme.tsx */
 export const shadeLightColors = {
   Base: {
-    Surface: { 1: "#FFFFFF", 2: "#F5F5F5", 3: "#EEEEEE" },
-    Content: { 1: "#111111", 2: "#555555", 3: "#888888" },
+    Surface: { 1: "#FFFFFF", 2: "#F5F5F5", 3: "#E9E9E9" },
+    Content: { 1: "#171717", 2: "#555555", 3: "#888888" },
   },
   Accent: {
     Surface: { 1: "#0f0f0f" },
@@ -105,7 +105,7 @@ export const shadeLightColors = {
 export const podIconDarkBg = "#0A0C0F";
 export const shadeDarkColors = {
   Base: {
-    Surface: { 1: "#121212", 2: "#1E1E1E", 3: "#333333" },
+    Surface: { 1: "#121212", 2: "#1E1E1E", 3: "#2B2B2B" },
     Content: { 1: "#E0E0E0", 2: "#AAAAAA", 3: "#777777" },
   },
   Accent: {
@@ -307,7 +307,7 @@ export const getShadeCssVars = (resolved: ShadeResolvedTheme = "dark"): Record<s
     // Scrim must dim in both themes: dark Surface 1 is near-black, light
     // Surface 1 is white (a white "scrim" would not dim), so light uses
     // exact Base Content 1 at the same Opacity.High token.
-    "--shade-scrim": hexToRgba(resolved === "light" ? Base.Content[1] : Base.Surface[1], Opacity.High),
+    "--shade-scrim": hexToRgba(resolved === "light" ? Accent.Surface[1] : Base.Surface[1], Opacity.High),
     "--shade-base-content-muted": Base.Content[2], /* full Content 2: @Opacity.High failed AA in light (4.48:1) */
 
     // Ultra-minimal scrollbar (Shifat 2026-12-21 20:52): Content 3 at

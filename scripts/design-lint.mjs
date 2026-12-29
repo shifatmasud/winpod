@@ -166,6 +166,15 @@ const RULES = [
     test: (line) => /\b(customFill|customColor)\b/.test(line) ||
       /variant\s*=\s*["'](destructive|outline)["']/.test(line) ||
       /ButtonVariant\s*=/.test(line) && /(destructive|outline)/.test(line) },
+  // 11 content-role (Shifat 2026-12-29): Content colors only for
+  // scrollbar, border, text, icon — never card/container/surface fills,
+  // state/ripple layers, scrims, tracks, dots or control fills.
+  { id: 'content-role', hint: 'Content only scrollbar/border/text/icon; surfaces use Surface tokens',
+    test: (line, f) => !isToken(f) && (
+      /\b(background|backgroundColor|accent-color)\s*:[^,;{}]*\bContent\b/.test(line) ||
+      /--shade-scrim[^;{}]*\bContent\b/.test(line) ||
+      /<(StateLayer|RippleLayer)\b[^>]*\bcolor=\{[^}]*\bContent\b/.test(line) ||
+      /\bactiveColor\s*=\s*[^;{}]*\bContent\b/.test(line)) },
   // 9 shared pill glide: one free layer, no per-row hover background.
   { id: 'shared-pill-glide', hint: 'one shared pill glides row to row; no per-row hover background/retrigger',
     test: (line, f) => /:hover\s*\{[^}]*background/.test(line) || /hover:bg-/.test(line) ||

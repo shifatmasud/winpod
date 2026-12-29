@@ -6,7 +6,7 @@
  * STARFALL ADAPTATION NOTE (exact code + dependencies, 2026-12-22):
  * - Imports adapted to ./sub-components/theme-shim and ../../services/soundService
  *   (exact Shade-DS Theme.tsx tokens + sound service, already in Starfall).
- * - Monochrome only (Shifat's pick): active track uses Base.Content[1]
+ * - Monochrome only (Shifat's pick): active track uses Accent.Surface[1]
  *   instead of upstream purple Active.Content[1]. Nothing else recolored.
  * - Optional label (SwitchRow already renders label/description/state),
  *   disabled, and switch semantics (role/aria-checked/keyboard) on the track;
@@ -35,7 +35,7 @@ const Toggle: React.FC<ToggleProps> = ({ label, ariaLabel, isOn, disabled, onTog
   const [focused, setFocused] = useState(false);
   const reducedMotion = useReducedMotion();
 
-  const activeColor = theme.Color.Base.Content[1];
+  const activeColor = theme.Color.Accent.Surface[1];
 
   // Thumb travel = exact Space.L token (track Space.3XL - thumb Space.L
      // - Space.XS padding each side); never a raw spacing number.
