@@ -167,9 +167,9 @@ export default function PodShell(props: PodShellProps) {
   const divider = <div aria-hidden="true" style={{ height: 0, margin: `${S.L}px 0`, ...getBorder1pxEdge(diffusedBorderColor(p.Base.Content[1]), 'bottom') }} />;
   // Text actions reuse the exact Shade-DS Button (tertiary), never a
   // raw button element: same StateLayer hover (Time.3x), no tap highlight.
-  const textLink = (text: string, onClick: () => void, color: string = p.Focus.Content[1]) => (
-    <Button variant="tertiary" size="S" label={text} customColor={color} onClick={onClick}
-      style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, color, fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
+  const textLink = (text: string, onClick: () => void, state: 'default' | 'error' | 'success' = 'default') => (
+    <Button variant="tertiary" state={state} size="S" label={text} onClick={onClick}
+      style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
   );
   // Disclosure row: section title + Show/Hide, reusing the same
   // tertiary Button as every other text action (StateLayer hover).
@@ -177,7 +177,7 @@ export default function PodShell(props: PodShellProps) {
     <MorphDiv style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
       <div style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight, lineHeight: T.Title.S.lineHeight }}>{text}</div>
       <Button variant="tertiary" size="S" label={open ? 'Hide' : 'Show'} aria-expanded={open} onClick={() => setOpen(!open)}
-        style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, color: p.Focus.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
+        style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
     </MorphDiv>
   );
   const toggleRow = (r: PodToggleRow) => (
@@ -195,7 +195,7 @@ export default function PodShell(props: PodShellProps) {
         {body(props.screenshots.body)}
       </MorphDiv>
       <MorphExpand open={!!(props.screenshots.actionLabel && props.screenshots.onAction)} style={{ alignSelf: 'flex-start' }}>
-        <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={props.screenshots.actionLabel ?? ''} onClick={props.screenshots.onAction} />
+        <Button variant="secondary" size="M" label={props.screenshots.actionLabel ?? ''} onClick={props.screenshots.onAction} />
       </MorphExpand>
     </MorphDiv>
   );
@@ -225,7 +225,7 @@ export default function PodShell(props: PodShellProps) {
     return (
       <motion.div key={c.label} layout="position" transition={morph}
         style={{ position: 'relative', background: p.Base.Surface[1], borderRadius: R.L, overflow: 'hidden', minHeight: S['5XL'], boxSizing: 'border-box', ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) }}>
-        {expandable && <Button variant="tertiary" size="M" customRadius={R.L} customColor={p.Base.Content[1]}
+        {expandable && <Button variant="tertiary" size="M" customRadius={R.L}
           aria-expanded={open} aria-controls={`${o.id}-detail`}
           aria-label={`${c.label}, ${c.ok ? 'done' : 'not done'}`}
           onClick={o.onToggle}
@@ -304,7 +304,7 @@ export default function PodShell(props: PodShellProps) {
             <h1 style={{ margin: 0, fontSize: T.Title.M.fontSize, lineHeight: T.Title.M.lineHeight, fontWeight: T.Title.M.fontWeight, whiteSpace: 'nowrap' }}>{props.name}</h1>
           </MorphDiv>
           <MorphDiv style={{ display: 'flex', alignItems: 'center', gap: S.M }}>
-            <MorphDiv style={{ flex: 'none' }}><Button variant="secondary" size="M" customFill={p.Base.Surface[3]} style={{ width: S['5XL'], height: S['5XL'], minWidth: S['5XL'], minHeight: S['5XL'], flex: 'none' }} aria-label={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            <MorphDiv style={{ flex: 'none' }}><Button variant="secondary" size="M" style={{ width: S['5XL'], height: S['5XL'], minWidth: S['5XL'], minHeight: S['5XL'], flex: 'none' }} aria-label={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               icon={mode === 'dark' ? <Sun size={S.XL - S.XS} weight="bold" /> : <Moon size={S.XL - S.XS} weight="bold" />} onClick={props.onToggleMode} /></MorphDiv>
             <MorphDiv style={{ width: `min(${S['9XL'] + S['5XL']}px, calc(100vw - ${S['9XL'] + S['5XL'] + S['5XL'] + S.XL + S.L + S.S}px))`, flex: 'none' }}>
               <SegmentedTab ariaLabel={`${props.name} pages`} layoutId="pod-pages" activeTab={page} onTabClick={props.onPage}
@@ -344,8 +344,8 @@ export default function PodShell(props: PodShellProps) {
                 })}
               </MorphDiv>
             </LayoutGroup>
-            <MorphPresence open={!!props.setup.tailnetHint}><div style={{ marginTop: S.L }}><Button variant="tertiary" size="M" customColor={p.Base.Content[2]} onClick={props.setup.tailnetHint?.onClick}
-              style={{ width: '100%', height: 'auto', padding: `${S.M}px ${S.L}px`, margin: `-${S.M}px -${S.L}px`, justifyContent: 'flex-start', color: p.Base.Content[2], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight, textAlign: 'left', whiteSpace: 'normal' }}>
+            <MorphPresence open={!!props.setup.tailnetHint}><div style={{ marginTop: S.L }}><Button variant="tertiary" size="M" onClick={props.setup.tailnetHint?.onClick}
+              style={{ width: '100%', height: 'auto', padding: `${S.M}px ${S.L}px`, margin: `-${S.M}px -${S.L}px`, justifyContent: 'flex-start', fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight, textAlign: 'left', whiteSpace: 'normal' }}>
               <span style={{ display: 'block', flex: 1, minWidth: 0, whiteSpace: 'normal', textAlign: 'left' }}>{props.setup.tailnetHint?.text}</span>
             </Button></div></MorphPresence>
             <MorphPresence open={props.setup.canSkip}><div style={{ marginTop: S.L }}>{textLink(props.setup.skipLabel ?? 'Continue without all permissions →', props.setup.onContinue)}</div></MorphPresence>
@@ -372,7 +372,7 @@ export default function PodShell(props: PodShellProps) {
           <MorphSection style={card} aria-label="Pairing">
             {title('Pairing')}
             <MorphPresence open={!!props.agentPrompt}><MorphDiv style={{ marginTop: S.L }}>
-              <Button variant="primary" size="L" label={props.agentPrompt?.copied ? 'Copied' : props.agentPrompt?.label ?? ''} onClick={props.agentPrompt?.onCopy} />
+              <Button variant="secondary" state={props.agentPrompt?.copied ? 'success' : 'default'} size="M" label={props.agentPrompt?.copied ? 'Copied' : props.agentPrompt?.label ?? ''} onClick={props.agentPrompt?.onCopy} />
               {body(props.agentPrompt?.hint ?? '')}
               {divider}
             </MorphDiv></MorphPresence>
@@ -382,7 +382,7 @@ export default function PodShell(props: PodShellProps) {
               <MorphDiv style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
                 {label('Pairing code')}
                 <div style={{ display: 'flex', gap: S.L }}>
-                  {textLink(props.codeCopied ? 'Copied' : 'Copy', props.onCopyCode)}
+                  {textLink(props.codeCopied ? 'Copied' : 'Copy', props.onCopyCode, props.codeCopied ? 'success' : 'default')}
                   {textLink(props.newCodeLabel ?? 'New', props.onNewCode)}
                 </div>
               </MorphDiv>
@@ -392,7 +392,7 @@ export default function PodShell(props: PodShellProps) {
               <MorphDiv style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
                 {label('MCP URL')}
                 <div style={{ display: 'flex', gap: S.L }}>
-                  {textLink(props.urlCopied ? 'Copied' : 'Copy', props.onCopyUrl)}
+                  {textLink(props.urlCopied ? 'Copied' : 'Copy', props.onCopyUrl, props.urlCopied ? 'success' : 'default')}
                   <MorphExpand open={!!props.onShareUrl}>{textLink('Share', props.onShareUrl ?? (() => {}))}</MorphExpand>
                 </div>
               </MorphDiv>
@@ -407,7 +407,7 @@ export default function PodShell(props: PodShellProps) {
                 <div style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight }}>Connected clients</div>
                 {body(`${props.clients.length} connected`)}
               </MorphDiv>
-              <MorphExpand open={props.clients.length > 1} style={{ flex: 'none' }}>{textLink('Revoke all', props.onRevokeAll, p.Error.Content[1])}</MorphExpand>
+              <MorphExpand open={props.clients.length > 1} style={{ flex: 'none' }}>{textLink('Revoke all', props.onRevokeAll, 'error')}</MorphExpand>
             </MorphDiv>
             <MorphPresence open={props.clients.length > 0}>
             <MorphDiv style={{ marginTop: S.L, background: p.Base.Surface[1], borderRadius: R.L, padding: `0 ${S.L}px`, ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) }}>
@@ -419,7 +419,7 @@ export default function PodShell(props: PodShellProps) {
                     <div style={{ fontSize: T.Body.L.fontSize }}>{c.name}</div>
                     <div style={{ color: p.Base.Content[2], fontSize: T.Body.S.fontSize, marginTop: S.XS }}>{c.meta}</div>
                   </div>
-                  {textLink('Revoke', () => props.onRevoke(c), p.Error.Content[1])}
+                  {textLink('Revoke', () => props.onRevoke(c), 'error')}
                 </div>
                 </MorphRow>
               ))}
@@ -462,8 +462,8 @@ export default function PodShell(props: PodShellProps) {
               <MorphExpand open={diagnosticsOpen}><MorphDiv style={{ marginTop: S.L }}>
                 <MorphDiv><pre aria-label="Diagnostics log" style={{ margin: 0, padding: S.L, borderRadius: R.L, background: p.Base.Surface[1], color: p.Base.Content[2], fontFamily: shadeFonts.Data, fontSize: T.Body.S.fontSize, lineHeight: T.Body.M.lineHeight, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) }}>{props.debug?.diagnostics}</pre></MorphDiv>
                 <MorphDiv style={{ display: 'flex', gap: S.M, flexWrap: 'wrap', marginTop: S.M }}>
-                  <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={props.debug?.copied ? 'Copied' : 'Copy diagnostics'} onClick={props.debug?.onCopyDiagnostics} />
-                  <MorphExpand open={!!(props.debug?.checkLabel && props.debug?.onCheck)}><Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label={props.debug?.checkLabel ?? ''} onClick={props.debug?.onCheck} /></MorphExpand>
+                  <Button variant="secondary" state={props.debug?.copied ? 'success' : 'default'} size="M" label={props.debug?.copied ? 'Copied' : 'Copy diagnostics'} onClick={props.debug?.onCopyDiagnostics} />
+                  <MorphExpand open={!!(props.debug?.checkLabel && props.debug?.onCheck)}><Button variant="secondary" size="M" label={props.debug?.checkLabel ?? ''} onClick={props.debug?.onCheck} /></MorphExpand>
                 </MorphDiv>
               </MorphDiv></MorphExpand>
             </></MorphPresence>
@@ -472,7 +472,7 @@ export default function PodShell(props: PodShellProps) {
           <MorphSection style={card} aria-label="System checks">
             <MorphDiv style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
               {title('System checks')}
-              {textLink(`${ready}/${props.checks.length} ready · ${checksOpen ? 'Hide' : 'Show'}`, () => setChecksOpen(!checksOpen), ready === props.checks.length ? p.Success.Content[1] : p.Warning.Content[1])}
+              {textLink(`${ready}/${props.checks.length} ready · ${checksOpen ? 'Hide' : 'Show'}`, () => setChecksOpen(!checksOpen), ready === props.checks.length ? 'success' : 'default')}
             </MorphDiv>
             <MorphExpand open={checksOpen}>
               <LayoutGroup id="settings-checks">
@@ -505,7 +505,7 @@ export default function PodShell(props: PodShellProps) {
               <MorphDiv style={{ marginTop: S.XS }}>{body(props.webhook.appsHint ?? 'Leave blank to send every app allowed by Sensitive App Guard.')}</MorphDiv>
               <MorphDiv style={{ display: 'flex', gap: S.M, marginTop: S.L }}>
                 <MorphDiv style={{ flex: 1 }}><Button variant="primary" size="L" style={{ width: '100%' }} label="Save" onClick={props.webhook.onSave} /></MorphDiv>
-                <MorphExpand open={props.webhook.status !== 'Off'} style={{ flex: 1 }}><Button variant="outline" size="L" style={{ width: '100%' }} label="Send Test" onClick={props.webhook.onTest} /></MorphExpand>
+                <MorphExpand open={props.webhook.status !== 'Off'} style={{ flex: 1 }}><Button variant="secondary" size="L" style={{ width: '100%' }} label="Send Test" onClick={props.webhook.onTest} /></MorphExpand>
               </MorphDiv>
             </Accordion></MorphDiv>
           </MorphSection>

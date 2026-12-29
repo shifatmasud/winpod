@@ -37,6 +37,8 @@ const cases = [
   ['shared-pill-glide', 'src/components/core/SegmentedTab.tsx', 'layoutId="active"', 'layoutId={`active-${instanceId}`}'],
   ['semantic-contrast', 'Theme.tsx', "Warning: { Surface: { '1': '#FFF8E1' }, Content: { '1': '#E67C00' } }", "Warning: { Surface: { '1': '#FFF8E1' }, Content: { '1': '#935200' } }"],
   ['semantic-contrast', 'src/theme.ts', 'Success: { Surface: { 1: "#E6F4EA" }, Content: { 1: "#1E8E3E" } }', 'Success: { Surface: { 1: "#E6F4EA" }, Content: { 1: "#137333" } }'],
+  ['one-button', 'src/Page.tsx', '<Button variant="destructive" />', '<Button variant="primary" state="error" />'],
+  ['one-button', 'src/Page.tsx', '<Button customFill={x} />', '<Button variant="secondary" />'],
 ];
 let fail = 0;
 for (const [rule, file, bad, good] of cases) {

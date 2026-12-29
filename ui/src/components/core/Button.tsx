@@ -20,7 +20,7 @@
  * To undo: replace its entire contents with /components/staged/Button.tsx.
  */
 import React from 'react';
-import { motion, type MotionValue, useMotionValue, useReducedMotion } from 'framer-motion';
+import { motion, type MotionValue, useReducedMotion } from 'framer-motion';
 import { useTheme } from './sub-components/theme-shim';
 import { playSound } from '../../services/soundService';
 import StateLayer from './sub-components/StateLayer';
@@ -28,17 +28,20 @@ import { buttonSpring } from '../../motion';
 import RippleLayer from './sub-components/RippleLayer';
 import SuccessLayer from './sub-components/SuccessLayer';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'outline' | 'destructive';
+export type ButtonVariant = 'primary' | 'secondary' | 'tertiary';
+/** One Button (Shifat 2026-12-29): 3 variants x Error/Success states.
+ *  No extra variants, no bespoke color escapes:
+ *  every button color comes from this matrix, existing tokens only. */
+export type ButtonState = 'default' | 'error' | 'success';
 export type ButtonSize = 'S' | 'M' | 'L';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
+  state?: ButtonState;
   size?: ButtonSize;
   label?: string;
   successLabel?: string;
   icon?: React.ReactNode;
-  customFill?: string | MotionValue<string>;
-  customColor?: string | MotionValue<string>;
   customRadius?: number | string | MotionValue<string>;
   disabled?: boolean;
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
@@ -58,12 +61,11 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
   variant = 'primary',
+  state = 'default',
   size = 'M',
   label,
   successLabel,
   icon,
-  customFill,
-  customColor,
   customRadius,
   disabled = false,
   onClick,
@@ -137,45 +139,26 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
     };
   }, []);
 
-  // Simple, elegant motion value handler for blank states
-  const useResolvedMotionValue = (prop: any, fallback: string): any => {
-    const isMV = prop && typeof prop === 'object' && 'get' in prop && 'on' in prop;
-    const resolvedMV = useMotionValue(isMV ? (prop.get() || fallback) : (prop || fallback));
-    
-    React.useEffect(() => {
-      const updateValue = () => {
-        const currentVal = isMV ? prop.get() : prop;
-        resolvedMV.set(currentVal || fallback);
-      };
-      
-      updateValue();
-      
-      if (isMV) {
-        const unsubscribe = prop.on("change", (v: any) => {
-          resolvedMV.set(v || fallback);
-        });
-        return unsubscribe;
-      }
-    }, [prop, isMV, fallback]);
-
-    return resolvedMV;
-  };
-
-  const fallbackBg = variant === 'primary' 
-    ? theme.Color.Accent.Surface['1'] 
-    : (variant === 'destructive' 
-       ? theme.Color.Error.Surface['1'] 
-       : (variant === 'secondary' ? theme.Color.Base.Surface['2'] : 'transparent'));
-
-  const fallbackColor = variant === 'primary' 
-    ? theme.Color.Accent.Content['1'] 
-    : (variant === 'destructive' 
-       ? theme.Color.Error.Content['1'] 
-       : theme.Color.Base.Content['1']);
-
-  const isOutlineOrTertiary = variant === 'outline' || variant === 'tertiary';
-  const resolvedFill = useResolvedMotionValue(isOutlineOrTertiary ? 'transparent' : customFill, fallbackBg);
-  const resolvedColor = useResolvedMotionValue(customColor, fallbackColor);
+  // Color matrix: Primary = Accent filled, Secondary = Base Surface3
+  // filled (separates from Surface2 cards, matches segmented track),
+  // Tertiary = transparent text. Error/Success swap the semantic pair:
+  // Primary takes the semantic Surface, Secondary/Tertiary keep their
+  // fill and take the semantic Content. Tokens only, no bespoke color.
+  const semantic = state === 'error' ? theme.Color.Error : state === 'success' ? theme.Color.Success : null;
+  const fallbackBg = variant === 'tertiary'
+    ? 'transparent'
+    : semantic && variant === 'primary'
+      ? semantic.Surface['1']
+      : variant === 'primary'
+        ? theme.Color.Accent.Surface['1']
+        : theme.Color.Base.Surface['3'];
+  const fallbackColor = semantic
+    ? semantic.Content['1']
+    : variant === 'primary'
+      ? theme.Color.Accent.Content['1']
+      : theme.Color.Base.Content['1'];
+  const resolvedFill = fallbackBg;
+  const resolvedColor = fallbackColor;
 
   const getButtonShadow = () => {
     // Standardize to 2 layers to prevent transition "snapping"
@@ -184,54 +167,19 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
     // No success glow (Shifat 2026-12-22): the 24px halo clipped at
     // accordion/scroller edges. SuccessLayer fill + check carry it.
 
-    switch (variant) {
-      case 'primary':
-        return `${theme.effects['Effect.Shadow.Drop.1']}, ${emptyShadow}`;
-      case 'destructive':
-        return `${theme.border.getBorder1px(theme.Color.Error.Content['1']).boxShadow}, ${theme.effects['Effect.Shadow.Drop.1']}`;
-      case 'outline':
-      case 'secondary':
-      case 'tertiary':
-      default:
-        return `${emptyShadow}, ${emptyShadow}`;
+    if (state === 'error') {
+      return `${theme.border.getBorder1px(theme.Color.Error.Content['1']).boxShadow}, ${theme.effects['Effect.Shadow.Drop.1']}`;
     }
+    return variant === 'primary'
+      ? `${theme.effects['Effect.Shadow.Drop.1']}, ${emptyShadow}`
+      : `${emptyShadow}, ${emptyShadow}`;
   };
 
-  const getVariantStyles = () => {
-    switch (variant) {
-      case 'primary':
-        return {
-          background: resolvedFill,
-          color: resolvedColor,
-          border: 'none',
-        };
-      case 'secondary':
-        return {
-          background: resolvedFill,
-          color: resolvedColor,
-          border: 'none',
-        };
-      case 'outline':
-        return {
-          background: resolvedFill,
-          color: resolvedColor,
-          ...theme.border.getBorder1px(theme.Color.Base.Content['3']),
-        };
-      case 'destructive':
-        return {
-          background: resolvedFill,
-          color: resolvedColor,
-          border: 'none',
-        };
-      case 'tertiary':
-      default:
-        return {
-          background: resolvedFill,
-          color: resolvedColor,
-          border: 'none',
-        };
-    }
-  };
+  const getVariantStyles = () => ({
+    background: resolvedFill,
+    color: resolvedColor,
+    border: 'none',
+  });
 
   // Icon-only buttons (e.g. Talk 56px circle, menu/back/close/add/send 44px) must not receive
   // horizontal pill padding under border-box sizing, or their icon gets crushed to a few px.
@@ -332,6 +280,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
       onPointerCancel={handlePointerCancel}
       onPointerEnter={(e) => { if (!disabled && e.pointerType !== 'touch') playSound('whisper', 0.5); }}
       data-success={isSuccess ? "true" : "false"}
+      data-variant={variant}
+      data-state={state}
       {...(rest as any)}
     >
       {/* Background Layers for Mask Slide */}

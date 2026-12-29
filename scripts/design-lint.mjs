@@ -159,6 +159,13 @@ const RULES = [
     test: (line, f) => !isToken(f) && borderViolation(line) },
   { id: 'unknown-token', hint: 'token must exist in Theme.tsx (typo/removed token = error)',
     test: (line, f) => !isToken(f) && unknownToken(line) },
+  // 10 one Button (Shifat 2026-12-29): 3 variants Primary/Secondary/
+  // Tertiary + Error/Success states only. No extra variants, no bespoke
+  // color props; every button color comes from the Button matrix.
+  { id: 'one-button', hint: 'one Button: variant primary|secondary|tertiary + state error|success; no bespoke color props',
+    test: (line) => /\b(customFill|customColor)\b/.test(line) ||
+      /variant\s*=\s*["'](destructive|outline)["']/.test(line) ||
+      /ButtonVariant\s*=/.test(line) && /(destructive|outline)/.test(line) },
   // 9 shared pill glide: one free layer, no per-row hover background.
   { id: 'shared-pill-glide', hint: 'one shared pill glides row to row; no per-row hover background/retrigger',
     test: (line, f) => /:hover\s*\{[^}]*background/.test(line) || /hover:bg-/.test(line) ||
