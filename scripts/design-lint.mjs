@@ -110,11 +110,17 @@ const RULES = [
       (/\bminHeight\s*:\s*([0-9]+)\b/.test(line) && /button/i.test(f) && +line.match(/\bminHeight\s*:\s*([0-9]+)\b/)[1] < 48) },
   { id: 'ripple-soft', hint: 'ripple = soft filled circle, scale-only, no border ring',
     test: (line, f) => /ripple/i.test(f + line) && borderViolation(line) },
-  // 3 pill: search / hover / selected surfaces are Radius.Full.
-  { id: 'pill', hint: 'search/hover/selected = pill, Radius.Full (9999)',
-    test: (line) =>
-      /(search|hover-pill|hoverPill|selected)/i.test(line) &&
-      /borderRadius\s*:\s*(Radius\.(?!Full\b)[A-Za-z]+|[0-9]+(px)?\b|var\(--shade-radius-(?!full)[a-z]+\))/.test(line) },
+  // 3 pill only buttons (Shifat 2026-12-29): Radius.Full is reserved for
+  // buttons, plus named exceptions search, toggles, and chat prompt
+  // input (2026-12-29). Other inputs/chat rows/badges use
+  // Radius.L/M/XL. Circles are not pills: square avatar/dot/disc/thumb
+  // elements use 50% (or aria-hidden equal-size spans), never Radius.Full
+  // on an elongated surface.
+  { id: 'pill', hint: 'pill only buttons + search/toggle/chat-prompt exceptions: other input/rows/badge = Radius.L/M/XL',
+    test: (line, f) => !isToken(f) && !/theme-shim/.test(f) && !/(Button|Toggle)\.tsx$/.test(f) &&
+      !/^\s*(\/\/|\*)/.test(line) &&
+      /(Radius\.Full|radius-full|9999px)/.test(line) &&
+      !/aria-hidden/.test(line) },
   // 4 SL full area + check items are expandable cards.
   { id: 'sl-full-area', hint: 'StateLayer covers full card area (inset:0 / 100%x100%)',
     test: (line) =>
