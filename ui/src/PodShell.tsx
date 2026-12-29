@@ -169,7 +169,7 @@ export default function PodShell(props: PodShellProps) {
   // raw button element: same StateLayer hover (Time.3x), no tap highlight.
   const textLink = (text: string, onClick: () => void, state: 'default' | 'error' | 'success' = 'default') => (
     <Button variant="tertiary" state={state} size="S" label={text} onClick={onClick}
-      style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
+      />
   );
   // Disclosure row: section title + Show/Hide, reusing the same
   // tertiary Button as every other text action (StateLayer hover).
@@ -177,7 +177,7 @@ export default function PodShell(props: PodShellProps) {
     <MorphDiv style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>
       <div style={{ fontSize: T.Title.S.fontSize, fontWeight: T.Title.S.fontWeight, lineHeight: T.Title.S.lineHeight }}>{text}</div>
       <Button variant="tertiary" size="S" label={open ? 'Hide' : 'Show'} aria-expanded={open} onClick={() => setOpen(!open)}
-        style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
+        />
     </MorphDiv>
   );
   const toggleRow = (r: PodToggleRow) => (
@@ -225,12 +225,12 @@ export default function PodShell(props: PodShellProps) {
     return (
       <motion.div key={c.label} layout="position" transition={morph}
         style={{ position: 'relative', background: p.Base.Surface[1], borderRadius: R.L, overflow: 'hidden', minHeight: S['5XL'], boxSizing: 'border-box', ...getBorder1px(diffusedBorderColor(p.Base.Content[1])) }}>
-        {expandable && <Button variant="tertiary" size="M" customRadius={R.L}
+        {expandable && <Button fullWidth variant="tertiary" size="M"
           aria-expanded={open} aria-controls={`${o.id}-detail`}
           aria-label={`${c.label}, ${c.ok ? 'done' : 'not done'}`}
           onClick={o.onToggle}
-          whileHover={{ scale: 1, y: 0 }} whileTap={{ scale: 1, y: 0 }} animate={{ scale: 1, y: 0 }}
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', minWidth: S['5XL'], minHeight: S['5XL'], padding: 0, margin: 0 }} />}
+         
+          />}
         <div style={{ position: 'relative', padding: S.L, pointerEvents: 'none', boxSizing: 'border-box' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: S.M, minHeight: S.XL + S.XS }}>
             {c.ok ? (
@@ -304,7 +304,7 @@ export default function PodShell(props: PodShellProps) {
             <h1 style={{ margin: 0, fontSize: T.Title.M.fontSize, lineHeight: T.Title.M.lineHeight, fontWeight: T.Title.M.fontWeight, whiteSpace: 'nowrap' }}>{props.name}</h1>
           </MorphDiv>
           <MorphDiv style={{ display: 'flex', alignItems: 'center', gap: S.M }}>
-            <MorphDiv style={{ flex: 'none' }}><Button variant="secondary" size="M" style={{ width: S['5XL'], height: S['5XL'], minWidth: S['5XL'], minHeight: S['5XL'], flex: 'none' }} aria-label={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            <MorphDiv style={{ flex: 'none' }}><Button variant="secondary" size="M" aria-label={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               icon={mode === 'dark' ? <Sun size={S.XL - S.XS} weight="bold" /> : <Moon size={S.XL - S.XS} weight="bold" />} onClick={props.onToggleMode} /></MorphDiv>
             <MorphDiv style={{ width: `min(${S['9XL'] + S['5XL']}px, calc(100vw - ${S['9XL'] + S['5XL'] + S['5XL'] + S.XL + S.L + S.S}px))`, flex: 'none' }}>
               <SegmentedTab ariaLabel={`${props.name} pages`} layoutId="pod-pages" activeTab={page} onTabClick={props.onPage}
@@ -344,8 +344,8 @@ export default function PodShell(props: PodShellProps) {
                 })}
               </MorphDiv>
             </LayoutGroup>
-            <MorphPresence open={!!props.setup.tailnetHint}><div style={{ marginTop: S.L }}><Button variant="tertiary" size="M" onClick={props.setup.tailnetHint?.onClick}
-              style={{ width: '100%', height: 'auto', padding: `${S.M}px ${S.L}px`, margin: `-${S.M}px -${S.L}px`, justifyContent: 'flex-start', fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight, textAlign: 'left', whiteSpace: 'normal' }}>
+            <MorphPresence open={!!props.setup.tailnetHint}><div style={{ marginTop: S.L }}><Button align="start" fullWidth variant="tertiary" size="M" onClick={props.setup.tailnetHint?.onClick}
+             >
               <span style={{ display: 'block', flex: 1, minWidth: 0, whiteSpace: 'normal', textAlign: 'left' }}>{props.setup.tailnetHint?.text}</span>
             </Button></div></MorphPresence>
             <MorphPresence open={props.setup.canSkip}><div style={{ marginTop: S.L }}>{textLink(props.setup.skipLabel ?? 'Continue without all permissions →', props.setup.onContinue)}</div></MorphPresence>
@@ -504,8 +504,8 @@ export default function PodShell(props: PodShellProps) {
               <Input style={{ boxSizing: 'border-box' }} ariaLabel="Apps filter" value={props.webhook.apps} placeholder={props.webhook.appsPlaceholder ?? 'com.whatsapp, com.kakao.talk'} onChange={e => props.webhook.onApps(e.target.value)} />
               <MorphDiv style={{ marginTop: S.XS }}>{body(props.webhook.appsHint ?? 'Leave blank to send every app allowed by Sensitive App Guard.')}</MorphDiv>
               <MorphDiv style={{ display: 'flex', gap: S.M, marginTop: S.L }}>
-                <MorphDiv style={{ flex: 1 }}><Button variant="primary" size="L" style={{ width: '100%' }} label="Save" onClick={props.webhook.onSave} /></MorphDiv>
-                <MorphExpand open={props.webhook.status !== 'Off'} style={{ flex: 1 }}><Button variant="secondary" size="L" style={{ width: '100%' }} label="Send Test" onClick={props.webhook.onTest} /></MorphExpand>
+                <MorphDiv style={{ flex: 1 }}><Button fullWidth variant="primary" size="L" label="Save" onClick={props.webhook.onSave} /></MorphDiv>
+                <MorphExpand open={props.webhook.status !== 'Off'} style={{ flex: 1 }}><Button fullWidth variant="secondary" size="L" label="Send Test" onClick={props.webhook.onTest} /></MorphExpand>
               </MorphDiv>
             </Accordion></MorphDiv>
           </MorphSection>

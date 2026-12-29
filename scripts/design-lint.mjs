@@ -181,8 +181,8 @@ const RULES = [
   // 10 one Button (Shifat 2026-12-29): 3 variants Primary/Secondary/
   // Tertiary + Error/Success states only. No extra variants, no bespoke
   // color props; every button color comes from the Button matrix.
-  { id: 'one-button', hint: 'one Button: variant primary|secondary|tertiary + state error|success; no bespoke color props',
-    test: (line) => /\b(customFill|customColor)\b/.test(line) ||
+  { id: 'one-button', hint: 'one Button pill: variant primary|secondary|tertiary + state error|success; no overrides (customRadius/style/className/transition/motion props)',
+    test: (line) => /\b(customFill|customColor|customRadius)\b/.test(line) || /<Button\b[^>]*\b(style|className|transition|whileHover|whileTap|animate)\s*=/.test(line) ||
       /variant\s*=\s*["'](destructive|outline)["']/.test(line) ||
       /ButtonVariant\s*=/.test(line) && /(destructive|outline)/.test(line) },
   // 11 content-role (Shifat 2026-12-29): Content colors only for

@@ -102,7 +102,7 @@ export default function App() {
   const rowLabel: React.CSSProperties = { color: p.Base.Content[1], fontFamily: shadeFonts.Readable, fontSize: T.Body.M.fontSize, lineHeight: T.Body.M.lineHeight };
   const disclosureToggle = (open: boolean, setOpen: (v: boolean) => void) => (
     <Button variant="tertiary" size="S" label={open ? "Hide" : "Show"} aria-expanded={open} onClick={() => setOpen(!open)}
-      style={{ height: 'auto', padding: `${S.S}px ${S.L}px`, margin: `-${S.S}px -${S.L}px`, fontFamily: shadeFonts.Readable, fontSize: T.Label.L.fontSize, fontWeight: T.Label.L.fontWeight, lineHeight: T.Label.L.lineHeight, whiteSpace: 'nowrap' }} />
+      />
   );
   const sectionHeader = (text: string, open: boolean, setOpen: (v: boolean) => void) => (
     <MorphDiv style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: S.L }}>

@@ -39,6 +39,8 @@ const cases = [
   ['semantic-contrast', 'src/theme.ts', 'Success: { Surface: { 1: "#E6F4EA" }, Content: { 1: "#1E8E3E" } }', 'Success: { Surface: { 1: "#E6F4EA" }, Content: { 1: "#137333" } }'],
   ['one-button', 'src/Page.tsx', '<Button variant="destructive" />', '<Button variant="primary" state="error" />'],
   ['one-button', 'src/Page.tsx', '<Button customFill={x} />', '<Button variant="secondary" />'],
+  ['one-button', 'src/Page.tsx', '<Button customRadius={8} />', '<Button variant="primary" />'],
+  ['one-button', 'src/Page.tsx', '<Button style={{ width: 10 }} />', '<Button fullWidth />'],
   ['content-role', 'src/Card.tsx', 'background: p.Base.Content[1]', 'background: p.Base.Surface[2]'],
   ['content-role', 'src/Card.tsx', 'background: p.Success.Content[1], color: p.Base.Surface[1]', 'background: p.Success.Surface[1], color: p.Success.Content[1]'],
   ['calm-base', 'src/theme.ts', 'Content: { 1: "#171717", 2: "#555555", 3: "#888888" }', 'Content: { 1: "#171717", 2: "#555555", 3: "#828282" }'],
