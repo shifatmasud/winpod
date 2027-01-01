@@ -398,3 +398,57 @@ func BenchmarkPodLinkDiff500Nodes(b *testing.B) {
 		plane.observe(c, &one)
 	}
 }
+
+func TestPodLinkRunReusesSnapshotUntilInput(t *testing.T) {
+	// 10-step flow: tap/type/wait/read/tap/scroll/tap/type/wait/read
+	// plus final observe. Without reuse that is 10 UIA tree walks;
+	// wait/read snapshots are reused by the next step and the final
+	// observe until an input dirties them: 6 walks.
+	app, _ := podlinkTestApp(t, benchTree(50, ""))
+	steps := []any{
+		map[string]any{"intent": "tap", "target": map[string]any{"name": "Go"}},
+		map[string]any{"intent": "type", "target": map[string]any{"name": "Search"}, "text": "query", "submit": true},
+		map[string]any{"intent": "wait", "text": "results", "timeout_ms": float64(2000)},
+		map[string]any{"intent": "read"},
+		map[string]any{"intent": "tap", "target": map[string]any{"name": "Go"}},
+		map[string]any{"intent": "scroll", "direction": "down"},
+		map[string]any{"intent": "tap", "target": map[string]any{"name": "Go"}},
+		map[string]any{"intent": "type", "target": map[string]any{"name": "Search"}, "text": "more", "submit": true},
+		map[string]any{"intent": "wait", "text": "results", "timeout_ms": float64(2000)},
+		map[string]any{"intent": "read"},
+	}
+	res := callPodlink(t, app, "run", map[string]any{"steps": steps})
+	if res["ok"] != true {
+		t.Fatalf("run = %v", res)
+	}
+	if calls := app.uiOps.(*fakeUIOps).calls; calls != 6 {
+		t.Fatalf("UIA tree walks = %d, want 6 (10 without snapshot reuse)", calls)
+	}
+}
+
+func TestPodLinkScreencastAckPipelinesNextCapture(t *testing.T) {
+	capture := func() (map[string]any, error) { return map[string]any{"data": "jpeg"}, nil }
+	// Interval far in the future: only the ack can produce frame 2.
+	s := newPodScreencast(capture, 10*time.Second, time.Second)
+	s.start()
+	defer s.stop()
+	deadline := time.Now().Add(2 * time.Second)
+	for s.latest() == nil && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if s.latest() == nil {
+		t.Fatal("no first frame")
+	}
+	// Simulate a slow consumer returning after the fps gate.
+	s.mu.Lock()
+	s.lastCapture = time.Now().Add(-6 * time.Second)
+	s.mu.Unlock()
+	s.ack(1)
+	deadline = time.Now().Add(2 * time.Second)
+	for (s.latest() == nil || s.latest().Seq < 2) && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if s.latest() == nil || s.latest().Seq < 2 {
+		t.Fatal("ack did not pipeline the next capture")
+	}
+}

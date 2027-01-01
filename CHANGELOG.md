@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- PodLink latency pipelining (docs/PODLINK.md): wait/read snapshots
+  are reused by the next `pc_run` step and the final observe until an
+  input dirties them (10-step flow: 10 UIA tree walks -> 6), and a
+  screencast ack pipelines the next capture instead of waiting for
+  the next ticker phase. Benchmarks in `podlink_bench_test.go`.
+
 - PodLink realtime (docs/PODLINK.md): additive `pc_observe` (UIA
   semantic tree snapshot + seq diffs with resync), `pc_run` (one local
   script of semantic intents under the screen lease, condition waits,

@@ -37,6 +37,22 @@ steps additionally need `pc:input`, checked before anything is sent.
 `pc_screenshot`). `pc_interrupt` needs `pc:input`. `pc:control` covers
 all of them.
 
+## Latency (measured 2027-01-01, `go test -bench PodLink`)
+
+Pure pod-side compute is noise: 500-node flatten+diff ~1.3ms,
+screencast queue/ack bookkeeping <1us, 10-step script against fakes
+~1.2-2.7ms. The real pauses are UIA tree walks (one per tap/type/
+wait/read/final-observe) and the 30ms cursor settle per click/scroll.
+Now pipelined: a wait/read snapshot is reused by the next step and
+the final observe until an input dirties it (40ms cap; 50ms wait
+polls always re-walk) — the benchmark 10-step flow drops from 10
+tree walks to 6 — and a screencast ack pipelines the next capture
+immediately (max 2x requested fps) instead of waiting for the next
+ticker phase (avg 100ms dead time at the default 5fps after a slow
+pull). At a 20ms tree walk the 10-step flow is ~290ms -> ~210ms;
+at 50ms, ~590ms -> ~390ms. One model turn covers the flow;
+step-by-step driving pays a model turn per step instead.
+
 ## Limits, named
 
 - Frames are latest-JPEG over the existing MCP RPC, not a WebRTC track

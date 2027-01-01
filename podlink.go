@@ -593,6 +593,8 @@ type podScreencast struct {
 	skipped     int64
 	lastError   string
 	running     bool
+	capturing   bool
+	lastCapture time.Time
 	stopCh      chan struct{}
 	doneCh      chan struct{}
 }
@@ -653,6 +655,10 @@ func (s *podScreencast) stop() {
 
 func (s *podScreencast) captureOnce() {
 	s.mu.Lock()
+	if s.capturing {
+		s.mu.Unlock()
+		return
+	}
 	if len(s.queue) > 0 {
 		newest := s.queue[len(s.queue)-1]
 		if !newest.acked && newest.Seq > s.ackedSeq {
@@ -664,11 +670,14 @@ func (s *podScreencast) captureOnce() {
 			s.ackTimeouts++
 		}
 	}
+	s.capturing = true
+	s.lastCapture = time.Now()
 	s.mu.Unlock()
 
 	data, err := s.capture()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.capturing = false
 	if err != nil {
 		s.lastError = err.Error()
 		s.broadcastLocked()
@@ -689,14 +698,25 @@ func (s *podScreencast) captureOnce() {
 
 func (s *podScreencast) ack(seq int64) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if seq > s.ackedSeq {
+	advanced := seq > s.ackedSeq
+	if advanced {
 		s.ackedSeq = seq
 	}
 	for _, f := range s.queue {
 		if f.Seq <= seq {
 			f.acked = true
 		}
+	}
+	// Ack-pipelined capture: a consumer returning after a slow pull
+	// acks the stale frame and the next capture starts now, instead of
+	// waiting for the next ticker phase (avg interval/2 of dead time,
+	// 100ms at the default 5fps). Bounded: at most 2x the requested
+	// fps, only while running, only on an ack that advances.
+	pipeline := advanced && s.running && !s.capturing &&
+		time.Since(s.lastCapture) >= s.interval/2
+	s.mu.Unlock()
+	if pipeline {
+		go s.captureOnce()
 	}
 }
 
@@ -975,6 +995,37 @@ func (a *App) checkPodDriver(caller rpcCaller, gen int64) error {
 	return nil
 }
 
+// podRunCache is speculative snapshot reuse inside one pc_run: a tree
+// walked for a wait/read stays valid for the next step's target
+// resolution and for the final observe until an input lands (input
+// dirties it) or it ages past podlinkSnapReuse. Wait polls are spaced
+// wider (podlinkWaitPoll), so polling always re-walks; only
+// back-to-back steps reuse. Each reuse saves one full UIA tree walk.
+const podlinkSnapReuse = 40 * time.Millisecond
+
+type podRunCache struct {
+	snap  *podSnapshot
+	at    time.Time
+	dirty bool
+}
+
+func (c *podRunCache) get(ctx context.Context, a *App, args map[string]any) (*podSnapshot, error) {
+	if c != nil && !c.dirty && c.snap != nil && time.Since(c.at) <= podlinkSnapReuse {
+		return c.snap, nil
+	}
+	snap, err := a.capturePodSnapshot(ctx, args)
+	if err == nil && c != nil {
+		c.snap, c.at, c.dirty = snap, time.Now(), false
+	}
+	return snap, err
+}
+
+func (c *podRunCache) invalidate() {
+	if c != nil {
+		c.dirty = true
+	}
+}
+
 func (a *App) backendRun(ctx context.Context, args map[string]any, caller rpcCaller) (json.RawMessage, string, error) {
 	rawSteps, _ := args["steps"].([]any)
 	if len(rawSteps) == 0 {
@@ -1006,6 +1057,7 @@ func (a *App) backendRun(ctx context.Context, args map[string]any, caller rpcCal
 	state.clearHalted()
 	gen, _, _ := state.generation()
 	started := time.Now()
+	cache := &podRunCache{dirty: true}
 	results := []map[string]any{}
 	delivered := false
 	var failErr error
@@ -1019,7 +1071,7 @@ func (a *App) backendRun(ctx context.Context, args map[string]any, caller rpcCal
 			err = a.checkPodDriver(caller, gen)
 		}
 		if err == nil {
-			result, err = a.runPodStep(ctx, args, step, caller, gen)
+			result, err = a.runPodStep(ctx, args, step, caller, gen, cache)
 		}
 		if err != nil {
 			failErr, failedStep = err, i
@@ -1064,7 +1116,7 @@ func (a *App) backendRun(ctx context.Context, args map[string]any, caller rpcCal
 		msg := state.plane.emptyResync(reason)
 		msg.Reason = reason
 		out["observe"] = msg
-	} else if snap, err := a.capturePodSnapshot(ctx, args); err == nil {
+	} else if snap, err := cache.get(ctx, a, args); err == nil {
 		out["observe"] = state.plane.observe(snap, podSinceSeq(args))
 	} else {
 		out["observe_error"] = err.Error()
@@ -1076,12 +1128,12 @@ func (a *App) backendRun(ctx context.Context, args map[string]any, caller rpcCal
 	return res, fmt.Sprintf("run %d steps", len(steps)), err
 }
 
-func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, caller rpcCaller, gen int64) (map[string]any, error) {
+func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, caller rpcCaller, gen int64, cache *podRunCache) (map[string]any, error) {
 	intent := argString(step, "intent")
 	state := a.podlink()
 	switch intent {
 	case "tap", "click":
-		snap, err := a.capturePodSnapshot(ctx, runArgs)
+		snap, err := cache.get(ctx, a, runArgs)
 		if err != nil {
 			return nil, err
 		}
@@ -1110,6 +1162,7 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 		if button == "" {
 			button = "left"
 		}
+		cache.invalidate()
 		if err := a.desktop.click(*node.X, *node.Y, button, argBool(step, "double_click")); err != nil {
 			return nil, err
 		}
@@ -1126,7 +1179,7 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 		}
 		if target, ok := step["target"].(map[string]any); ok {
 			if _, err := a.runPodStep(ctx, runArgs,
-				map[string]any{"intent": "click", "target": target}, caller, gen); err != nil {
+				map[string]any{"intent": "click", "target": target}, caller, gen, cache); err != nil {
 				return nil, err
 			}
 		}
@@ -1138,6 +1191,7 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 		}
 		info := a.desktop.status()
 		state.setCursor(caller, info.CursorX, info.CursorY, "type")
+		cache.invalidate()
 		if text != "" {
 			if err := a.desktop.typeText(text); err != nil {
 				return nil, err
@@ -1158,6 +1212,7 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 		if err := a.guardDesktop(); err != nil {
 			return nil, err
 		}
+		cache.invalidate()
 		if err := a.desktop.key(combo); err != nil {
 			return nil, err
 		}
@@ -1177,7 +1232,7 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 		}
 		x, y := -1, -1
 		if target, ok := step["target"].(map[string]any); ok {
-			snap, err := a.capturePodSnapshot(ctx, runArgs)
+			snap, err := cache.get(ctx, a, runArgs)
 			if err != nil {
 				return nil, err
 			}
@@ -1194,6 +1249,7 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 			return nil, err
 		}
 		horizontal := argBool(step, "horizontal") || direction == "left" || direction == "right"
+		cache.invalidate()
 		if err := a.desktop.scroll(x, y, delta, horizontal); err != nil {
 			return nil, err
 		}
@@ -1208,6 +1264,7 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 		}
 		// No settle: the script author waits on a condition (wait step)
 		// instead of the runner guessing how long a launch takes.
+		cache.invalidate()
 		if err := a.desktop.openApp(app); err != nil {
 			return nil, err
 		}
@@ -1220,6 +1277,7 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 		if err := a.guardDesktop(); err != nil {
 			return nil, err
 		}
+		cache.invalidate()
 		if err := a.desktop.openURL(rawURL); err != nil {
 			return nil, err
 		}
@@ -1241,6 +1299,9 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 			snap, err := a.capturePodSnapshot(ctx, runArgs)
 			if err != nil {
 				return nil, err
+			}
+			if cache != nil {
+				cache.snap, cache.at, cache.dirty = snap, time.Now(), false
 			}
 			if podConditionMet(snap, step) {
 				return map[string]any{"intent": intent, "found": true}, nil
@@ -1272,7 +1333,7 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 			}
 		}
 	case "read":
-		snap, err := a.capturePodSnapshot(ctx, runArgs)
+		snap, err := cache.get(ctx, a, runArgs)
 		if err != nil {
 			return nil, err
 		}
