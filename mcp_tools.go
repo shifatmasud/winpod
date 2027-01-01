@@ -1,7 +1,8 @@
 package main
 
-// mcpInstructions is sent once at initialize; keep it within 150 words.
-const mcpInstructions = "WinPod drives a real Windows PC. " +
+// mcpInstructionsBase is sent once at initialize with the current
+// network mode appended, so agents see the mode without any skill.
+const mcpInstructionsBase = "WinPod drives a real Windows PC. " +
 	"See with pc_screenshot or pc_ui_tree (exact bounds), act with pc_click x/y in screen pixels (scale image points by screen/image size). " +
 	"Control tools return `outcome`: `sent`, `not_sent` (fix error_code/hint, retry) or `unknown` (check pc_screenshot/pc_status.last_actions, never blindly resend). " +
 	"pc_type types at focus without replacing text; clear first (pc_click, pc_key ctrl+a). Long text: pc_clipboard_set then pc_key ctrl+v. " +
@@ -407,4 +408,12 @@ var mcpTools = []map[string]any{
 		"description": "PodLink presence kill switch: revoke the screen lease, halt a running pc_run before its next input, stop screencast and hide the agent cursor. Lands even while a script holds the lease. Owner Pause and client revoke do the same. Requires pc:input (or pc:control).",
 		"inputSchema": schema(nil, map[string]any{}),
 	},
+}
+
+// mcpInstructions names the current network mode first, in plain words.
+func (a *App) mcpInstructions() string {
+	if a.mode == modeTailnet {
+		return "Current network mode: Tailnet Only. Direct on port 443 only; no Funnel/cloud route. " + mcpInstructionsBase
+	}
+	return "Current network mode: Public Funnel. Relay on port 443; direct endpoints in pc_status.transport. " + mcpInstructionsBase
 }

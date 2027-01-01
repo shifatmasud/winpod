@@ -249,6 +249,8 @@ func (a *App) transportStatus() map[string]any {
 		}
 	}
 	m := map[string]any{
+		"mode":                a.networkMode(),
+		"port_rule":           a.portRule(),
 		"kind":                "none",
 		"active_connections":  activeTotal,
 		"persistent_channels": t.channels,
@@ -572,4 +574,21 @@ func writeChannelJSON(ctx context.Context, ws *websocket.Conn, v any) error {
 	writeCtx, cancel := context.WithTimeout(ctx, channelPingTimeout)
 	defer cancel()
 	return ws.Write(writeCtx, websocket.MessageText, raw)
+}
+
+// networkMode names the current network mode in the words agents see in
+// Settings, so no client has to guess it from ports or URLs.
+func (a *App) networkMode() string {
+	if a.mode == modeTailnet {
+		return "tailnet_only"
+	}
+	return "public_funnel"
+}
+
+// portRule states which routes exist in the current mode, plainly.
+func (a *App) portRule() string {
+	if a.mode == modeTailnet {
+		return "Tailnet Only mode: direct on port 443 only, plus LAN direct when enabled. No Funnel/cloud route. Use transport.direct_endpoints exactly; never invent a port."
+	}
+	return "Public Funnel mode: relay on port 443, direct tailnet on port 443 and LAN direct when enabled. Use transport.direct_endpoints exactly; never invent a port."
 }

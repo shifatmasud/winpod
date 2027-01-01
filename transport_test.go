@@ -90,6 +90,12 @@ func TestTransportStatusEndpoints(t *testing.T) {
 		endpoints[1] != "https://winpod.example.ts.net" {
 		t.Errorf("direct_endpoints = %v, want LAN first then tailnet", endpoints)
 	}
+	if st["mode"] != "public_funnel" {
+		t.Errorf("mode = %v, want public_funnel", st["mode"])
+	}
+	if rule, _ := st["port_rule"].(string); rule == "" {
+		t.Errorf("port_rule missing: %v", st["port_rule"])
+	}
 	if st["relay_endpoint"] != "https://winpod.example.ts.net" {
 		t.Errorf("relay_endpoint = %v", st["relay_endpoint"])
 	}

@@ -128,7 +128,7 @@ func (a *App) handleRPC(ctx context.Context, msg map[string]any) map[string]any 
 				"protocolVersion": mcpProtocolVersion,
 				"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 				"serverInfo":      map[string]any{"name": "winpod", "version": serverVersion},
-				"instructions":    mcpInstructions,
+				"instructions":    a.mcpInstructions(),
 			},
 		}
 	case "tools/list":
