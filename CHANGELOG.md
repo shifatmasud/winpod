@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- Speculative prep, reversible only: `pc_run` gains a `prep` intent
+  (resolve a target + probe which UIA pattern a tap would use,
+  delivers nothing, outcome stays `not_sent`) so a script can fail
+  fast on every target before the first consequential step. After
+  `pc_observe`/`pc_run`, one read-only snapshot is pre-walked in the
+  background while the lease is held and seeds the next run only
+  inside a 1s freshness bound (`prepared_snapshot_age_ms` in the
+  result; stale prep is dropped and counted, never served).
+- Wake discipline: keep-awake now follows the screen lease only —
+  connection, pairing, channel warmth and recent activity no longer
+  keep the PC awake. Lease acquire/finish/clear re-evaluate at once,
+  expiry releases on a timer, pause/revoke/interrupt release
+  immediately. `pc_status.keep_awake` reports the policy truth.
+- Tree-diff freshness: observe/diff messages carry `captured_at_ms`
+  (diffs also `base_captured_at_ms` + `base_age_ms`); a diff against
+  a base older than 30s becomes a `stale_snapshot` resync instead.
+  `pc_status.podlink.tree` reports snapshot age + `diff_fresh`, and
+  `podlink.prep` reports speculative-prep use/drop counts.
+
+## v0.4.0
+
 - Direct persistent transport (docs/PODLINK.md "Transport"): the same
   authenticated handler now serves LAN-direct (private interfaces
   only, authenticated routes only, no OAuth/pairing over plain HTTP;

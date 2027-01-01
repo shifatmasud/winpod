@@ -234,8 +234,9 @@ func (c *trayController) startupComplete() {
 // syncIcon is called periodically: the connected glyph follows activity,
 // and visibility is re-evaluated so a decayed attention window re-hides.
 func (c *trayController) syncIcon() {
-	// Control indicator setting gates the connected glyph; activity
-	// still counts for keep-awake either way.
+	// Control indicator setting gates the connected glyph.
+	// Keep-awake follows the screen lease (applyKeepAwakeGlobal is
+	// only the expiry backstop; lease changes apply immediately).
 	c.platform.setTrayConnected(c.trayConnected() && controlIndicatorEnabled.Load())
 	c.apply()
 	applyKeepAwakeGlobal()

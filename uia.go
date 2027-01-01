@@ -170,6 +170,16 @@ func (liveUITreeOps) Invoke(hwnd uintptr, target uiInvokeTarget) (string, bool, 
 	return platformInvoke(hwnd, target)
 }
 
+// uiProber is the speculative-prep seam: report which pattern a tap
+// WOULD use, without acting. Read-only and reversible by definition.
+type uiProber interface {
+	Probe(hwnd uintptr, target uiInvokeTarget) (method string, ok bool, err error)
+}
+
+func (liveUITreeOps) Probe(hwnd uintptr, target uiInvokeTarget) (string, bool, error) {
+	return platformProbe(hwnd, target)
+}
+
 func (liveUITreeOps) SubscribeUIEvents(hwnd uintptr) (uiEventSubscription, error) {
 	return platformSubscribeUIEvents(hwnd)
 }

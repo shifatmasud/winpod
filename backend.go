@@ -926,6 +926,12 @@ func (a *App) backendStatus(caller rpcCaller) (json.RawMessage, error) {
 	}
 	m["podlink"] = a.podlinkStatus(caller)
 	m["transport"] = a.transportStatus()
+	m["keep_awake"] = map[string]any{
+		"enabled":      a.ownerSettings().KeepAwake,
+		"lease_active": a.lease.active(),
+		"active":       desiredKeepAwake(a.ownerSettings().KeepAwake, a.isPaused(), a.lease.active()),
+		"policy":       "lease_only",
+	}
 	if info.Locked {
 		m["issues"] = []map[string]any{{
 			"code":        "screen_locked",

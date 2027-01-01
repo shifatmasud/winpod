@@ -80,8 +80,11 @@ type leaseSnapshot struct {
 // expires; another client calling a screen tool in the meantime is rejected
 // immediately with busy rather than interleaved or queued.
 type screenLease struct {
-	mu         sync.Mutex
-	now        func() time.Time
+	mu  sync.Mutex
+	now func() time.Time
+	// onChange fires after acquire/finish/clear, outside the lock.
+	// Wake discipline hangs off it: keep-awake follows the lease.
+	onChange   func()
 	ownerID    string
 	ownerName  string
 	inFlight   int
@@ -92,6 +95,42 @@ type screenLease struct {
 
 func newScreenLease(now func() time.Time) *screenLease {
 	return &screenLease{now: now}
+}
+
+func (l *screenLease) notify() {
+	if l.onChange != nil {
+		l.onChange()
+	}
+}
+
+// active reports whether a client currently holds the lease
+// (in-flight tool, or idle inside its TTL). This, not mere
+// connection/activity, is what keep-awake follows.
+func (l *screenLease) active() bool {
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.expireIfIdleLocked(l.now())
+	return l.ownerID != ""
+}
+
+// expiresIn is how long the idle lease still has, for scheduling
+// the keep-awake release at expiry instead of waiting for a timer
+// tick. Zero when in-flight or free.
+func (l *screenLease) expiresIn() time.Duration {
+	if l == nil {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	l.expireIfIdleLocked(now)
+	if l.ownerID == "" || l.inFlight > 0 {
+		return 0
+	}
+	return l.expiresAt.Sub(now)
 }
 
 func (l *screenLease) expireIfIdleLocked(now time.Time) {
@@ -126,7 +165,6 @@ func (l *screenLease) acquire(caller rpcCaller, tool string, use screenUse) (fun
 	}
 
 	l.mu.Lock()
-	defer l.mu.Unlock()
 
 	now := l.now()
 	l.expireIfIdleLocked(now)
@@ -142,13 +180,15 @@ func (l *screenLease) acquire(caller rpcCaller, tool string, use screenUse) (fun
 				retryMs = 1
 			}
 		}
-		return nil, 0, &leaseConflict{
+		conflict := &leaseConflict{
 			OwnerID:      l.ownerID,
 			OwnerName:    l.ownerName,
 			InFlight:     l.inFlight > 0,
 			ActiveTool:   l.activeTool,
 			RetryAfterMs: retryMs,
 		}
+		l.mu.Unlock()
+		return nil, 0, conflict
 	}
 
 	l.ownerID = caller.ClientID
@@ -159,6 +199,8 @@ func (l *screenLease) acquire(caller rpcCaller, tool string, use screenUse) (fun
 		l.hasControl = true
 	}
 	ttl := l.ttlForLocked(use)
+	l.mu.Unlock()
+	l.notify()
 
 	var once sync.Once
 	return func() {
@@ -170,9 +212,8 @@ func (l *screenLease) acquire(caller rpcCaller, tool string, use screenUse) (fun
 
 func (l *screenLease) finish(clientID string, use screenUse) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-
 	if l.ownerID != clientID {
+		l.mu.Unlock()
 		return
 	}
 	if l.inFlight > 0 {
@@ -185,13 +226,16 @@ func (l *screenLease) finish(clientID string, use screenUse) {
 	if nextExpiry.After(l.expiresAt) {
 		l.expiresAt = nextExpiry
 	}
+	l.mu.Unlock()
+	l.notify()
 }
 
 // clear drops any active lease (used when all clients are revoked).
 func (l *screenLease) clear() {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	l.resetLocked()
+	l.mu.Unlock()
+	l.notify()
 }
 
 // clearOwner drops the lease only when it belongs to clientID (used when one
@@ -201,9 +245,13 @@ func (l *screenLease) clearOwner(clientID string) {
 		return
 	}
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.ownerID == clientID {
+	changed := l.ownerID == clientID
+	if changed {
 		l.resetLocked()
+	}
+	l.mu.Unlock()
+	if changed {
+		l.notify()
 	}
 }
 

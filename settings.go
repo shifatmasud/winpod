@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // storedOwnerSettings is the persisted form. Pointer bools distinguish
@@ -235,27 +237,42 @@ func resolveNetworkSettings(envMode, envHostname string, saved ownerSettings) (m
 }
 
 // desiredKeepAwake: only while the owner enabled it, WinPod is not
-// paused, and an agent is actively connected. Pause releases at once.
-func desiredKeepAwake(enabled, paused, connected bool) bool {
-	return enabled && !paused && connected
+// paused, and a client actually holds the screen lease. Mere
+// connection, pairing, channel warmth or recent activity never keep
+// the PC awake; pause/revoke/interrupt/lease-expiry release at once.
+func desiredKeepAwake(enabled, paused, leaseActive bool) bool {
+	return enabled && !paused && leaseActive
 }
 
-// keepAwakeApp is the running app the tray timer re-evaluates against.
+// keepAwakeApp is the running app lease changes re-evaluate against.
 var keepAwakeApp atomic.Pointer[App]
+
+// keepAwakeExpiryTimer releases keep-awake at lease expiry without
+// waiting for the tray timer tick.
+var (
+	keepAwakeTimerMu sync.Mutex
+	keepAwakeTimer   *time.Timer
+)
 
 func applyKeepAwake(a *App) {
 	if a == nil {
 		return
 	}
 	keepAwakeApp.Store(a)
-	connected := false
-	trayCtlMu.Lock()
-	c := trayCtl
-	trayCtlMu.Unlock()
-	if c != nil {
-		connected = c.trayConnected()
+	leaseActive := a.lease.active()
+	setKeepAwakePlatform(desiredKeepAwake(a.ownerSettings().KeepAwake, a.isPaused(), leaseActive))
+	// Schedule the release for the moment the idle lease expires.
+	keepAwakeTimerMu.Lock()
+	if keepAwakeTimer != nil {
+		keepAwakeTimer.Stop()
+		keepAwakeTimer = nil
 	}
-	setKeepAwakePlatform(desiredKeepAwake(a.ownerSettings().KeepAwake, a.isPaused(), connected))
+	if leaseActive {
+		if d := a.lease.expiresIn(); d > 0 {
+			keepAwakeTimer = time.AfterFunc(d+50*time.Millisecond, applyKeepAwakeGlobal)
+		}
+	}
+	keepAwakeTimerMu.Unlock()
 }
 
 func applyKeepAwakeGlobal() {

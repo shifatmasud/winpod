@@ -24,6 +24,10 @@ func (f *directFakeOps) Invoke(hwnd uintptr, target uiInvokeTarget) (string, boo
 	return f.invokeMethod, f.invoked, f.invokeErr
 }
 
+func (f *directFakeOps) Probe(hwnd uintptr, target uiInvokeTarget) (string, bool, error) {
+	return f.invokeMethod, f.invoked, f.invokeErr
+}
+
 type fakeSubscription struct{ events chan struct{} }
 
 func (s *fakeSubscription) Events() <-chan struct{} { return s.events }
@@ -214,5 +218,114 @@ func BenchmarkPodLinkRun10StepsSemantic(b *testing.B) {
 		if err != nil || len(raw) == 0 {
 			b.Fatalf("run: %v", err)
 		}
+	}
+}
+
+// Prep is speculative and reversible: it resolves + probes, and
+// delivers no input at all.
+func TestPodLinkPrepReversibleOnly(t *testing.T) {
+	ops := &directFakeOps{
+		fakeUIOps:    &fakeUIOps{trees: []*uiRawNode{searchTree("")}},
+		invokeMethod: "invoke", invoked: true,
+		events: make(chan struct{}, 1),
+	}
+	app, fake := directTestApp(t, ops)
+	res := runSteps(t, app, []any{
+		map[string]any{"intent": "prep", "target": map[string]any{"name": "Go"}},
+		map[string]any{"intent": "prep", "target": map[string]any{"name": "Search"}},
+	})
+	if res["ok"] != true || res["outcome"] != outcomeNotSent {
+		t.Fatalf("prep-only run = %v, want ok + not_sent (nothing delivered)", res)
+	}
+	if got := stepResult(t, res, 0)["via"]; got != "invoke" {
+		t.Fatalf("prep via = %v, want invoke", got)
+	}
+	if len(fake.calls) != 0 {
+		t.Fatalf("prep delivered input: %v", fake.calls)
+	}
+	if len(ops.invokeCalls) != 0 {
+		t.Fatalf("prep invoked patterns: %+v", ops.invokeCalls)
+	}
+}
+
+// Tree-diff freshness: a diff against an old base resyncs instead,
+// and messages carry capture timestamps.
+func TestPodLinkDiffFreshnessStaleBaseResyncs(t *testing.T) {
+	plane := newPodStatePlane()
+	a := flattenPodSnapshot("t", "Finder", "finder.exe", searchTree(""))
+	b := flattenPodSnapshot("t", "Finder", "finder.exe", searchTree("3 results"))
+	snap := plane.observe(a, nil)
+	if snap.CapturedAtMs == 0 {
+		t.Fatal("snapshot missing captured_at_ms")
+	}
+	one := int64(1)
+	diff := plane.observe(b, &one)
+	if diff.Type != "diff" || diff.BaseCapturedAtMs == 0 {
+		t.Fatalf("fresh diff = %+v, want diff with base timestamp", diff)
+	}
+	// Age the base past the freshness bound: next observe resyncs.
+	plane.mu.Lock()
+	plane.lastAt = plane.lastAt.Add(-podlinkDiffMaxAge - time.Second)
+	plane.mu.Unlock()
+	two := int64(2)
+	msg := plane.observe(b, &two)
+	if msg.Type != "snapshot" || !msg.Resync || msg.Reason != "stale_snapshot" {
+		t.Fatalf("stale-base observe = %+v, want stale_snapshot resync", msg)
+	}
+	if plane.freshness()["diff_fresh"] != true {
+		t.Fatal("freshness after resync should be fresh")
+	}
+}
+
+// Speculative prefetch: a fresh prepared snapshot seeds the next
+// run; a stale one is dropped, never served.
+func TestSpeculativePrepFreshAndStale(t *testing.T) {
+	app, _ := podlinkTestApp(t, searchTree(""))
+	state := app.podlink()
+	snap := flattenPodSnapshot("foreground window", "Finder", "finder.exe", searchTree(""))
+	state.mu.Lock()
+	state.prepSnap, state.prepAt, state.prepKey = snap, time.Now(), podPrepKey(nil)
+	state.mu.Unlock()
+	got, age := app.takeSpeculativePrep(nil)
+	if got == nil || age > podlinkPrepMaxAge {
+		t.Fatalf("fresh prep not served: %v %v", got, age)
+	}
+	state.mu.Lock()
+	state.prepSnap, state.prepAt, state.prepKey = snap,
+		time.Now().Add(-podlinkPrepMaxAge-time.Second), podPrepKey(nil)
+	state.mu.Unlock()
+	if got, _ := app.takeSpeculativePrep(nil); got != nil {
+		t.Fatal("stale prep served as current")
+	}
+	if state.prepDropped != 1 {
+		t.Fatalf("prepDropped = %d, want 1", state.prepDropped)
+	}
+}
+
+// Wake discipline: keep-awake follows the lease only.
+func TestKeepAwakeLeaseOnly(t *testing.T) {
+	if desiredKeepAwake(true, false, false) {
+		t.Fatal("keep-awake without lease")
+	}
+	app := newTestOnlyApp(t)
+	if app.lease.active() {
+		t.Fatal("lease active before acquire")
+	}
+	caller := rpcCaller{ClientID: "c1", ClientName: "Agent", Scope: scopeFull}
+	release, _, conflict := app.lease.acquire(caller, "pc_run", screenControl)
+	if conflict != nil {
+		t.Fatal("lease conflict")
+	}
+	if !app.lease.active() {
+		t.Fatal("lease not active after acquire")
+	}
+	release()
+	// Idle inside TTL still holds the lease (think time between steps).
+	if !app.lease.active() {
+		t.Fatal("lease should stay active inside its TTL")
+	}
+	app.lease.clear()
+	if app.lease.active() {
+		t.Fatal("lease active after clear (revoke/interrupt must release wake)")
 	}
 }

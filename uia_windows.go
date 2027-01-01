@@ -391,6 +391,16 @@ var uiaWaitPropertyIDs = []int32{
 // is target_gone, also not a coordinate click into whatever replaced
 // it.
 func platformInvoke(hwnd uintptr, target uiInvokeTarget) (string, bool, error) {
+	return platformPattern(hwnd, target, true)
+}
+
+// platformProbe is speculative prep: which pattern a tap would use,
+// checked without acting on the control.
+func platformProbe(hwnd uintptr, target uiInvokeTarget) (string, bool, error) {
+	return platformPattern(hwnd, target, false)
+}
+
+func platformPattern(hwnd uintptr, target uiInvokeTarget, act bool) (string, bool, error) {
 	if hwnd == 0 {
 		return "", false, nil
 	}
@@ -435,6 +445,10 @@ func platformInvoke(hwnd uintptr, target uiInvokeTarget) (string, bool, error) {
 			uintptr(unsafe.Pointer(&pattern)))
 		if uiaHR(r) < 0 || pattern == 0 {
 			continue // pattern not supported: try the next one
+		}
+		if !act {
+			uiaRelease(uiaPtr(pattern))
+			return p.method, true, nil
 		}
 		hr := uiaHR(uiaCall(uiaPtr(pattern), vPattern_Action))
 		uiaRelease(uiaPtr(pattern))

@@ -184,6 +184,8 @@ func newApp(stateDir string) *App {
 	}
 	a.pairingCode = a.currentPairingCode
 	a.lease = newScreenLease(func() time.Time { return a.now() })
+	// Wake discipline: keep-awake follows the lease, nothing else.
+	a.lease.onChange = func() { applyKeepAwake(a) }
 	a.loadState()
 	return a
 }

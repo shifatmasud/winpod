@@ -14,7 +14,7 @@ on-device feel/DPI validation is still owed).
 |---|---|---|
 | Video | `pc_screencast` `start\|stop\|frame\|ack\|status` | Latest-JPEG frames from the existing GDI capture. Bounded queue (2), drop-old, latest-wins. Capture backs off while the newest frame is unacked (`frame` acks what it hands out; `ack_seq` acks explicitly) and drops it after a 1s ack timeout instead of queueing stale frames behind RPC. `frame` waits on a condition for a frame newer than `since_seq` and returns the newest JPEG only, with `seq`/`age_ms`/`dropped`. fps default 5, max 15. |
 | State | `pc_observe` | UIA semantic tree, flat nodes with semantic keys (automation id, else type+class+name+occurrence — never the snapshot path). First call = snapshot with `seq`; pass `since_seq` back for a diff (`added`/`removed`/`changed`, renames paired via `new_key`). Stale `since_seq`, a window change or an oversized diff (>120 nodes) = resync snapshot. Password names redacted at source; a locked, sensitive or console screen publishes an empty resync so retained text is cleared. |
-| Control | `pc_run` | One local script of semantic intents under the screen lease: `tap`/`type`/`key`/`scroll`/`open_app`/`open_url`/`wait`/`assert`/`read`. Target = `{name}`/`{automation_id}`/`{control_type}`/`{ref}` (uniqueness enforced) or `{x,y}` documented fallback. Tap/click is semantic first: the node is re-found in the live tree and acted on through InvokePattern, then Toggle, then SelectionItem.Select (`via` in the step result names the path); coordinates are the fallback for pattern-less controls, right/double clicks and raw `{x,y}`. A failed pattern call is `unknown` and never blind-retried as a click; a vanished target is `target_gone`. Waits subscribe to UIA structure/property/focus events and wake on change — no settle sleeps, no polling cadence (2s missed-event safety recheck; named 250ms `fallback_poll` only when no event source exists; result carries `wait`/`checks`/`waited_ms`). Divergence stops the script and returns `failed_step` + `error_code` + `outcome` + the final observe diff. Typed text never echoed (length only). |
+| Control | `pc_run` | One local script of semantic intents under the screen lease: `tap`/`type`/`key`/`scroll`/`open_app`/`open_url`/`wait`/`assert`/`prep`/`read`. `prep` is speculative and reversible only: resolve + probe a target's pattern, deliver nothing. Target = `{name}`/`{automation_id}`/`{control_type}`/`{ref}` (uniqueness enforced) or `{x,y}` documented fallback. Tap/click is semantic first: the node is re-found in the live tree and acted on through InvokePattern, then Toggle, then SelectionItem.Select (`via` in the step result names the path); coordinates are the fallback for pattern-less controls, right/double clicks and raw `{x,y}`. A failed pattern call is `unknown` and never blind-retried as a click; a vanished target is `target_gone`. Waits subscribe to UIA structure/property/focus events and wake on change — no settle sleeps, no polling cadence (2s missed-event safety recheck; named 250ms `fallback_poll` only when no event source exists; result carries `wait`/`checks`/`waited_ms`). Divergence stops the script and returns `failed_step` + `error_code` + `outcome` + the final observe diff. Typed text never echoed (length only). |
 | Presence | `pc_interrupt` + lease/cursor in observe/run/status | The existing screen lease stays the authority (single driver, heartbeat via in-flight hold + idle TTL); the cursor (position + intent) mirrors the agent overlay during `pc_run`. Interrupt bypasses the lease so it lands mid-script: it revokes the lease, halts the script before its next input, stops screencast and hides the overlay. Owner Pause and client revoke do the same. |
 
 ## Example: one model turn for a whole flow
@@ -63,6 +63,24 @@ data and no input. `winpod bridge` probes `direct_endpoints` first
 only via the relay endpoint, and falls back to relay for the next
 call if the direct path dies — the failed call itself is never
 blind-retried. `WINPOD_DIRECT=0` pins the bridge to the relay.
+
+## Freshness, prep, wake
+
+Tree diffs carry freshness: every observe message has
+`captured_at_ms`, diffs add `base_captured_at_ms`/`base_age_ms`, and
+a diff against a base older than 30s is refused in favour of a
+`stale_snapshot` resync. `pc_status.podlink.tree` reports the last
+snapshot's age and whether a diff against it is still fresh.
+Speculative prep is reversible only: after an observe/run, one
+read-only snapshot is pre-walked in the background while the lease
+is held and seeds the next `pc_run` only inside 1s
+(`prepared_snapshot_age_ms`); stale prep is dropped and counted in
+`pc_status.podlink.prep`, never served as current. The `prep` intent
+does the same per target inside a script. Wake discipline:
+keep-awake follows the screen lease only (acquire/finish/clear apply
+at once, expiry releases on a timer, pause/revoke/interrupt release
+immediately); connection or channel warmth alone never keeps the PC
+awake. `pc_status.keep_awake` reports it.
 
 ## Scopes
 

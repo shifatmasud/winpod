@@ -20,3 +20,7 @@ func platformInvoke(hwnd uintptr, target uiInvokeTarget) (string, bool, error) {
 func platformSubscribeUIEvents(hwnd uintptr) (uiEventSubscription, error) {
 	return nil, unsupported()
 }
+
+func platformProbe(hwnd uintptr, target uiInvokeTarget) (string, bool, error) {
+	return "", false, nil
+}

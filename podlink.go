@@ -49,6 +49,14 @@ const (
 	// It is reported as wait:"fallback_poll" so the degraded mode
 	// is never silent.
 	podlinkWaitFallbackPoll = 250 * time.Millisecond
+	// podlinkDiffMaxAge bounds diff freshness: a diff against a base
+	// snapshot older than this is a resync snapshot instead
+	// (reason stale_snapshot), because the receiver's picture of
+	// "what changed" over a long gap misleads more than it saves.
+	podlinkDiffMaxAge = 30 * time.Second
+	// podlinkPrepMaxAge bounds speculative snapshot reuse: a
+	// pre-walked tree older than this is never served as current.
+	podlinkPrepMaxAge = time.Second
 )
 
 // ---- State plane --------------------------------------------------------
@@ -169,6 +177,11 @@ type podStateMessage struct {
 	Changed   []podChange  `json:"changed,omitempty"`
 	NodeCount int          `json:"node_count"`
 	Truncated bool         `json:"truncated,omitempty"`
+	// Freshness: when this tree was captured, and for a diff, when
+	// its base was captured + the base age at diff time.
+	CapturedAtMs     int64 `json:"captured_at_ms,omitempty"`
+	BaseCapturedAtMs int64 `json:"base_captured_at_ms,omitempty"`
+	BaseAgeMs        int64 `json:"base_age_ms,omitempty"`
 }
 
 // changedPodFields returns only the fields that differ, compared
@@ -291,9 +304,18 @@ type podStatePlane struct {
 	mu      sync.Mutex
 	seq     int64
 	last    *podSnapshot
+	lastAt  time.Time // when last was captured (diff freshness)
 	diffs   int64
 	resyncs int64
 	maxDiff int
+	maxAge  time.Duration
+}
+
+func (p *podStatePlane) diffMaxAge() time.Duration {
+	if p.maxAge > 0 {
+		return p.maxAge
+	}
+	return podlinkDiffMaxAge
 }
 
 func newPodStatePlane() *podStatePlane { return &podStatePlane{maxDiff: podlinkMaxDiffNodes} }
@@ -301,6 +323,7 @@ func newPodStatePlane() *podStatePlane { return &podStatePlane{maxDiff: podlinkM
 func (p *podStatePlane) snapshotMsg(next *podSnapshot, resync bool, reason string) podStateMessage {
 	p.seq++
 	p.last = next
+	p.lastAt = time.Now()
 	if resync {
 		p.resyncs++
 	}
@@ -312,6 +335,7 @@ func (p *podStatePlane) snapshotMsg(next *podSnapshot, resync bool, reason strin
 		Type: "snapshot", Seq: p.seq, Resync: resync, Reason: reason,
 		Target: next.Target, Title: next.Title, Process: next.Process,
 		Text: next.Text, Elements: els, NodeCount: len(els), Truncated: next.Truncated,
+		CapturedAtMs: p.lastAt.UnixMilli(),
 	}
 }
 
@@ -326,22 +350,30 @@ func (p *podStatePlane) observe(next *podSnapshot, sinceSeq *int64) podStateMess
 	if next.Window != "" && p.last.Window != "" && next.Window != p.last.Window {
 		return p.snapshotMsg(next, true, "window_changed")
 	}
+	if !p.lastAt.IsZero() && time.Since(p.lastAt) > p.diffMaxAge() {
+		return p.snapshotMsg(next, true, "stale_snapshot")
+	}
 	added, removed, changed := diffPodSnapshots(p.last, next)
 	if len(added)+len(removed)+len(changed) > p.maxDiff {
 		return p.snapshotMsg(next, true, "diff_overflow")
 	}
+	baseAt := p.lastAt
 	p.seq++
 	p.diffs++
+	now := time.Now()
 	msg := podStateMessage{
 		Type: "diff", Seq: p.seq, BaseSeq: p.seq - 1,
 		Target: next.Target, Title: next.Title, Process: next.Process,
 		Added: added, Removed: removed, Changed: changed,
 		NodeCount: len(next.Nodes), Truncated: next.Truncated,
+		CapturedAtMs: now.UnixMilli(), BaseCapturedAtMs: baseAt.UnixMilli(),
+		BaseAgeMs: now.Sub(baseAt).Milliseconds(),
 	}
 	if next.Text != p.last.Text {
 		msg.Text = next.Text
 	}
 	p.last = next
+	p.lastAt = now
 	return msg
 }
 
@@ -364,6 +396,21 @@ func (p *podStatePlane) stats() (seq int64, nodes int, diffs, resyncs int64) {
 		nodes = len(p.last.Nodes)
 	}
 	return p.seq, nodes, p.diffs, p.resyncs
+}
+
+// freshness is the pc_status tree-freshness block: how old the last
+// sent snapshot is and whether a diff against it is still allowed.
+func (p *podStatePlane) freshness() map[string]any {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	m := map[string]any{"diff_max_age_ms": p.diffMaxAge().Milliseconds()}
+	if !p.lastAt.IsZero() {
+		age := time.Since(p.lastAt)
+		m["snapshot_captured_at_ms"] = p.lastAt.UnixMilli()
+		m["snapshot_age_ms"] = age.Milliseconds()
+		m["diff_fresh"] = age <= p.diffMaxAge()
+	}
+	return m
 }
 
 // podStateReceiver applies snapshot/diff in seq order; any gap asks for
@@ -491,6 +538,14 @@ type podlinkState struct {
 	haltBy    string
 	cast      *podScreencast
 	castOwner string
+	// Speculative prep: one pre-walked snapshot, read-only, served
+	// only while fresh (podlinkPrepMaxAge) to the next pc_run.
+	prepSnap     *podSnapshot
+	prepAt       time.Time
+	prepKey      string
+	prepInFlight bool
+	prepUsed     int64
+	prepDropped  int64
 }
 
 func newPodlinkState() *podlinkState {
@@ -532,6 +587,7 @@ func (s *podlinkState) halt(by string) int64 {
 	s.halted = true
 	s.haltBy = by
 	s.cursor = nil
+	s.prepSnap = nil
 	close(s.haltCh)
 	s.haltCh = make(chan struct{})
 	gen := s.haltGen
@@ -898,7 +954,97 @@ func (a *App) backendObserve(ctx context.Context, args map[string]any, caller rp
 		return nil, err
 	}
 	msg := state.plane.observe(snap, podSinceSeq(args))
+	a.scheduleSpeculativePrep(args)
 	return marshalPodMessage(msg, a.podPresence(caller))
+}
+
+// podPrepKey identifies the snapshot shape a prep was walked for;
+// a prep is only served to a run asking for the same shape.
+func podPrepKey(args map[string]any) string {
+	return fmt.Sprintf("%s|%v|%d|%d", argString(args, "handle"), args["pid"],
+		argInt(args, "max_depth", defaultUITreeDepth),
+		argInt(args, "max_nodes", defaultUITreeNodes))
+}
+
+// scheduleSpeculativePrep pre-walks the tree once, shortly after an
+// observe/run, so the next pc_run can start from a warm snapshot
+// instead of paying the walk on its first step. Reversible only:
+// read-only capture, no input, no cursor, no focus change. Bounded
+// hard: lease must be active, owner not paused, screen not
+// protected, one in flight, result served only inside
+// podlinkPrepMaxAge and dropped on halt/input.
+func (a *App) scheduleSpeculativePrep(args map[string]any) {
+	if a.isPaused() || !a.lease.active() {
+		return
+	}
+	state := a.podlink()
+	state.mu.Lock()
+	if state.prepInFlight {
+		state.mu.Unlock()
+		return
+	}
+	state.prepInFlight = true
+	state.mu.Unlock()
+	key := podPrepKey(args)
+	// Copy the shape args; the caller's map may be reused.
+	prepArgs := map[string]any{}
+	for _, k := range []string{"handle", "pid", "max_depth", "max_nodes"} {
+		if v, ok := args[k]; ok {
+			prepArgs[k] = v
+		}
+	}
+	go func() {
+		defer func() {
+			state.mu.Lock()
+			state.prepInFlight = false
+			state.mu.Unlock()
+		}()
+		time.Sleep(150 * time.Millisecond)
+		if a.isPaused() || !a.lease.active() {
+			return
+		}
+		if protected, _ := a.podProtected(); protected {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		snap, err := a.capturePodSnapshot(ctx, prepArgs)
+		if err != nil {
+			return
+		}
+		state.mu.Lock()
+		state.prepSnap, state.prepAt, state.prepKey = snap, time.Now(), key
+		state.mu.Unlock()
+	}()
+}
+
+// takeSpeculativePrep returns the prepared snapshot when it is
+// fresh and shape-matching; stale prep is dropped and counted,
+// never served as current.
+func (a *App) takeSpeculativePrep(args map[string]any) (*podSnapshot, time.Duration) {
+	state := a.podlink()
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.prepSnap == nil {
+		return nil, 0
+	}
+	age := time.Since(state.prepAt)
+	if age > podlinkPrepMaxAge || state.prepKey != podPrepKey(args) {
+		state.prepSnap = nil
+		state.prepDropped++
+		return nil, 0
+	}
+	snap := state.prepSnap
+	state.prepSnap = nil
+	state.prepUsed++
+	return snap, age
+}
+
+func (a *App) dropSpeculativePrep() {
+	state := a.podlink()
+	state.mu.Lock()
+	state.prepSnap = nil
+	state.mu.Unlock()
 }
 
 func marshalPodMessage(msg podStateMessage, presence map[string]any) (json.RawMessage, error) {
@@ -1030,14 +1176,21 @@ func (a *App) checkPodDriver(caller rpcCaller, gen int64) error {
 const podlinkSnapReuse = 40 * time.Millisecond
 
 type podRunCache struct {
-	snap  *podSnapshot
-	at    time.Time
-	dirty bool
+	snap    *podSnapshot
+	at      time.Time
+	dirty   bool
+	prepAge time.Duration // set when seeded from speculative prep
 }
 
 func (c *podRunCache) get(ctx context.Context, a *App, args map[string]any) (*podSnapshot, error) {
 	if c != nil && !c.dirty && c.snap != nil && time.Since(c.at) <= podlinkSnapReuse {
 		return c.snap, nil
+	}
+	if c != nil && c.snap == nil {
+		if snap, age := a.takeSpeculativePrep(args); snap != nil {
+			c.snap, c.at, c.dirty, c.prepAge = snap, time.Now(), false, age
+			return snap, nil
+		}
 	}
 	snap, err := a.capturePodSnapshot(ctx, args)
 	if err == nil && c != nil {
@@ -1147,9 +1300,17 @@ func (a *App) backendRun(ctx context.Context, args map[string]any, caller rpcCal
 	} else {
 		out["observe_error"] = err.Error()
 	}
+	if cache.prepAge > 0 {
+		out["prepared_snapshot_age_ms"] = cache.prepAge.Milliseconds()
+	}
 	for k, v := range a.podPresence(caller) {
 		out[k] = v
 	}
+	if delivered {
+		// Input changed the screen: any older prep is stale truth.
+		a.dropSpeculativePrep()
+	}
+	a.scheduleSpeculativePrep(args)
 	res, err := marshalMap(out)
 	return res, fmt.Sprintf("run %d steps", len(steps)), err
 }
@@ -1424,6 +1585,40 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 				return nil, notSent("paused", pausedMessage)
 			}
 		}
+	case "prep":
+		// Speculative preparation, reversible only: resolve the
+		// target and probe which pattern a tap would use, without
+		// delivering any input. A script can prep every target
+		// first and fail fast before the first consequential step.
+		snap, err := cache.get(ctx, a, runArgs)
+		if err != nil {
+			return nil, err
+		}
+		target, _ := step["target"].(map[string]any)
+		node, err := resolvePodTarget(snap, target)
+		if err != nil {
+			return nil, err
+		}
+		via := "coordinates"
+		if node.Ref != "" {
+			if prober, ok := a.uiTreeOps().(uiProber); ok {
+				method, probed, err := prober.Probe(snap.HWND, uiInvokeTarget{
+					Name: node.Name, AutomationID: node.AutomationID,
+					ControlType: node.ControlType, ClassName: node.ClassName,
+					Occurrence: podNodeOccurrence(node.Key),
+				})
+				if err != nil {
+					return nil, err
+				}
+				if probed {
+					via = method
+				}
+			}
+		}
+		return map[string]any{"intent": "prep", "prepared": true,
+			"ref": node.Ref, "name": node.Name, "via": via,
+			"enabled": node.Enabled, "offscreen": node.Offscreen,
+			"reversible": true}, nil
 	case "read":
 		snap, err := cache.get(ctx, a, runArgs)
 		if err != nil {
@@ -1433,7 +1628,7 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 			"process": snap.Process, "text": truncateRunes(snap.Text, 2000),
 			"elements": len(snap.Nodes)}, nil
 	}
-	return nil, notSent("invalid_argument", "unknown_intent: %q (tap, type, key, scroll, open_app, open_url, wait, assert, read)", intent)
+	return nil, notSent("invalid_argument", "unknown_intent: %q (tap, type, key, scroll, open_app, open_url, wait, assert, prep, read)", intent)
 }
 
 // ---- Screencast + interrupt tools ---------------------------------------
@@ -1597,6 +1792,13 @@ func (a *App) podlinkStatus(caller rpcCaller) map[string]any {
 			"max_fps": 15, "ack_timeout_ms": podlinkAckTimeout.Milliseconds(),
 		},
 	}
+	m["tree"] = state.plane.freshness()
+	state.mu.Lock()
+	m["prep"] = map[string]any{
+		"used": state.prepUsed, "dropped_stale": state.prepDropped,
+		"ready": state.prepSnap != nil, "max_age_ms": podlinkPrepMaxAge.Milliseconds(),
+	}
+	state.mu.Unlock()
 	for k, v := range a.podPresence(caller) {
 		m[k] = v
 	}
