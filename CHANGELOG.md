@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- PodLink realtime (docs/PODLINK.md): additive `pc_observe` (UIA
+  semantic tree snapshot + seq diffs with resync), `pc_run` (one local
+  script of semantic intents under the screen lease, condition waits,
+  no settle sleeps, divergence stops with context), `pc_screencast`
+  (latest-JPEG frames, ack/drop-old, bounded queue) and
+  `pc_interrupt` (revoke lease, halt a running script, stop
+  screencast, hide cursor). Owner Pause and client revoke halt
+  realtime work the same way. Legacy tools unchanged.
 - Owner UI is reachable and honest: tray **Open WinPod UI** + console `ui`
   start the loopback PodShell UI (previously dead code); every toggle
   (sensitive-app guard, control indicator, keep-awake, network/hostname,

@@ -76,6 +76,15 @@ func agentOverlayShowCursor() {
 	agentOverlayShow(w/2, h/2)
 }
 
+// agentOverlayHide drops the glow/cursor immediately (interrupt, pause,
+// revoke): presence must not linger after control ends.
+func agentOverlayHide() {
+	agentOverlay.expiryMs.Store(0)
+	if hwnd := agentOverlay.hwnd.Load(); hwnd != 0 {
+		procPostMessageW.Call(hwnd, wmAgentOverlayShow, 0, 0)
+	}
+}
+
 // agentOverlaySuppress hides the overlay while a screenshot captures, so the
 // agent sees the clean desktop (same contract as DroidPod).
 func agentOverlaySuppress(suppress bool) {

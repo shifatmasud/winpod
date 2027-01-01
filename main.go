@@ -145,6 +145,12 @@ type App struct {
 
 	lease    *screenLease
 	watchdog atomic.Pointer[tsWatchdog]
+
+	// PodLink realtime state (podlink.go), lazily created so every App
+	// construction path gets one. uiOps is the UIA walk seam tests fake.
+	podlinkMu    sync.Mutex
+	podlinkState *podlinkState
+	uiOps        uiTreeOps
 }
 
 func randomB64(n int) string {

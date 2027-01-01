@@ -440,7 +440,7 @@ func (a *App) callBackend(ctx context.Context, action string, params map[string]
 	}
 	defer reporter.capturePanic(action)
 	started := time.Now()
-	res, summary, err := a.dispatchBackend(ctx, action, params)
+	res, summary, err := a.dispatchBackend(ctx, action, params, caller)
 	if err != nil {
 		go reporter.captureToolError(action, err, time.Since(started))
 	}
@@ -460,7 +460,7 @@ func (a *App) callBackend(ctx context.Context, action string, params map[string]
 
 func isMutatingAction(action string) bool {
 	switch action {
-	case "click", "type", "key", "scroll", "open_app", "open_url", "clipboard_set",
+	case "click", "type", "key", "scroll", "open_app", "open_url", "clipboard_set", "run", "interrupt",
 		"file_copy", "file_move", "file_rename", "file_delete", "file_upload", "file_download",
 		"file_transfer_url",
 		windowFocus, windowMaximize, windowMinimize, windowMove, windowResize, windowClose, windowTerminate:
@@ -476,10 +476,10 @@ func (a *App) stateRoot() string {
 	return filepath.Dir(a.statePath)
 }
 
-func (a *App) dispatchBackend(ctx context.Context, action string, args map[string]any) (json.RawMessage, string, error) {
+func (a *App) dispatchBackend(ctx context.Context, action string, args map[string]any, caller rpcCaller) (json.RawMessage, string, error) {
 	switch action {
 	case "status":
-		res, err := a.backendStatus()
+		res, err := a.backendStatus(caller)
 		return res, "", err
 	case "system_info":
 		res, err := marshalMap(systemInfo())
@@ -531,11 +531,22 @@ func (a *App) dispatchBackend(ctx context.Context, action string, args map[strin
 		res, err := backendProcessList(ctx, args, liveProcessOps{})
 		return res, "", err
 	case "ui_tree":
-		res, err := backendUITree(ctx, args, liveUITreeOps{})
+		res, err := backendUITree(ctx, args, a.uiTreeOps())
 		return res, "", err
 	case "ui_find":
-		res, err := backendUIFind(ctx, args, liveUITreeOps{})
+		res, err := backendUIFind(ctx, args, a.uiTreeOps())
 		return res, "", err
+	case "observe":
+		res, err := a.backendObserve(ctx, args, caller)
+		return res, "", err
+	case "run":
+		return a.backendRun(ctx, args, caller)
+	case "screencast":
+		res, err := a.backendScreencast(ctx, args, caller)
+		return res, "", err
+	case "interrupt":
+		res, err := a.backendInterrupt(caller)
+		return res, "interrupt", err
 	case "click":
 		x, y := argInt(args, "x", -1), argInt(args, "y", -1)
 		button := strings.ToLower(argString(args, "button"))
@@ -830,7 +841,7 @@ func (a *App) backendWait(ctx context.Context, args map[string]any) (json.RawMes
 
 // backendStatus is pc_status: machine, screen, foreground window, network
 // mode and the recent inputs, in the shape phone_status established.
-func (a *App) backendStatus() (json.RawMessage, error) {
+func (a *App) backendStatus(caller rpcCaller) (json.RawMessage, error) {
 	info := a.desktop.status()
 	m := map[string]any{
 		"hostname":     info.Hostname,
@@ -857,6 +868,7 @@ func (a *App) backendStatus() (json.RawMessage, error) {
 			}
 		}
 	}
+	m["podlink"] = a.podlinkStatus(caller)
 	if info.Locked {
 		m["issues"] = []map[string]any{{
 			"code":        "screen_locked",

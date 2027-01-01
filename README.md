@@ -146,6 +146,15 @@ token requests), `unlock` (lift the wrong-pairing-code lockout),
 | `pc_process_list` | processes | running processes: pid/ppid, exe, memory, windows |
 | `pc_ui_tree` | ui | UI Automation tree of a window: controls, bounds, state |
 | `pc_ui_find` | ui | find controls by name, automation id, type or class |
+| `pc_observe` | ui | PodLink state: UIA snapshot once, then seq diffs (resync on stale seq/window change) |
+| `pc_run` | ui + input | PodLink control: one local script of semantic intents, condition waits, no settle |
+| `pc_screencast` | read | PodLink video: latest-JPEG frames, ack/drop-old, bounded queue |
+| `pc_interrupt` | input | PodLink presence: revoke lease, halt a running script, stop screencast |
+
+PodLink is the shared realtime protocol across the pods — see
+[docs/PODLINK.md](docs/PODLINK.md). Prefer it for whole flows:
+`pc_observe` once, then one `pc_run` script, passing `since_seq` back
+for diffs instead of re-reading the whole tree every step.
 
 ### Window manipulation
 

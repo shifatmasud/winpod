@@ -52,6 +52,14 @@ func (a *App) setPaused(paused bool) {
 	if a.paused.Swap(paused) != paused {
 		persistPaused(stateDirFor(), paused)
 		log.Printf("[Control] paused=%v", paused)
+		if paused {
+			// Owner kill switch: halt a running PodLink script before
+			// its next input, stop screencast, clear cursor+lease.
+			a.podlink().halt("paused")
+			if a.lease != nil {
+				a.lease.clear()
+			}
+		}
 	}
 	// Pause releases keep-awake immediately (desiredKeepAwake).
 	applyKeepAwake(a)
@@ -118,6 +126,7 @@ func (a *App) revokeAll() (clients, tokens int, err error) {
 	if a.lease != nil {
 		a.lease.clear()
 	}
+	a.podlink().halt("revoke_all")
 	return clients, tokens, err
 }
 
@@ -150,8 +159,17 @@ func (a *App) revokeClient(clientID string) (found bool, tokens int, err error) 
 		err = a.saveStateLocked()
 	}
 	a.mu.Unlock()
+	// Revoking the driving client halts its script/cursor/screencast;
+	// revoking anyone else must not disturb the current driver.
+	wasDriver := false
 	if a.lease != nil {
+		if snap := a.lease.snapshot(clientID); snap != nil && snap.Mine != nil && *snap.Mine {
+			wasDriver = true
+		}
 		a.lease.clearOwner(clientID)
+	}
+	if wasDriver {
+		a.podlink().halt("revoked")
 	}
 	return found, tokens, err
 }

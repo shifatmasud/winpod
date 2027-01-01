@@ -44,6 +44,14 @@ var errorHints = map[string]string{
 	"operation_failed":                "The filesystem operation failed. For a mutating operation, inspect the source and destination before retrying because it may have partially completed.",
 	"clipboard_busy":                  "Another application is using the clipboard right now. Wait a moment and retry; nothing was changed.",
 	"clipboard_failed":                "The clipboard operation failed. Check the outcome: not_sent means nothing changed, unknown means the clipboard may have been emptied; inspect with pc_clipboard_get before retrying.",
+	"lease_lost":                      "Control was interrupted, paused or revoked. Nothing further was sent by that script; check pc_status, then start a fresh pc_observe/pc_run if the user still wants it.",
+	"target_not_found":                "No control matched. pc_observe again and target by automation_id or a narrower name.",
+	"target_ambiguous":                "Several controls matched. Narrow the target with automation_id, control_type or ref from pc_observe.",
+	"target_disabled":                 "The control is disabled. Wait for the condition that enables it (pc_run wait step) instead of clicking blindly.",
+	"target_offscreen":                "The control is offscreen. Scroll it into view first, then re-observe.",
+	"wait_timeout":                    "The condition never became true. pc_observe to see the current screen before retrying; do not resend the whole script blindly.",
+	"assert_failed":                   "The asserted condition is false on the current screen. pc_observe before deciding the next step.",
+	"screencast_not_running":          "Start it first with pc_screencast action:start, then action:frame.",
 	"clipboard_too_large":             "Clipboard text is size-capped. For large payloads use the file tools instead, or raise max_bytes within the documented limit.",
 }
 

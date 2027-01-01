@@ -185,7 +185,7 @@ func (a *App) handleRPC(ctx context.Context, msg map[string]any) map[string]any 
 				res = injectScreenLease(res, snap)
 			}
 		}
-		if name == "pc_screenshot" {
+		if name == "pc_screenshot" || name == "pc_screencast" {
 			var shot struct {
 				MimeType     string `json:"mime_type"`
 				Base64       string `json:"base64"`

@@ -2,14 +2,11 @@ package main
 
 // mcpInstructions is sent once at initialize; keep it within 150 words.
 const mcpInstructions = "WinPod drives a real Windows PC. " +
-	"See the screen with pc_screenshot or pc_ui_tree, then act with pc_click x/y in screen pixels (the screenshot reports screen_width/height and image_width/height, so scale image points back to screen pixels). " +
-	"Control tools return `outcome`: `sent` (delivered once), `not_sent` (rejected before delivery; fix the `error_code`/`hint`, then retry) or `unknown` (may have been delivered: check pc_screenshot or pc_status.last_actions first, never blindly resend). " +
-	"pc_type types at the current focus and does not replace existing text; select or clear the field first (pc_click, pc_key ctrl+a). " +
-	"Use pc_wait and pc_list_windows instead of polling screenshots. " +
-	"Use pc_window_* tools with window handles for state and placement instead of dragging title bars. " +
-	"Use pc_window_focus before typing into a specific background window. " +
-	"For long or multiline text prefer pc_clipboard_set followed by pc_key ctrl+v over pc_type. " +
-	"Prefer pc_ui_tree or pc_ui_find over screenshots to locate controls: their bounds are exact click targets. " +
+	"See with pc_screenshot or pc_ui_tree (exact bounds), act with pc_click x/y in screen pixels (scale image points by screen/image size). " +
+	"Control tools return `outcome`: `sent`, `not_sent` (fix error_code/hint, retry) or `unknown` (check pc_screenshot/pc_status.last_actions, never blindly resend). " +
+	"pc_type types at focus without replacing text; clear first (pc_click, pc_key ctrl+a). Long text: pc_clipboard_set then pc_key ctrl+v. " +
+	"Use pc_wait/pc_list_windows instead of polling, pc_window_* with handles instead of dragging, pc_window_focus before typing into a background window. " +
+	"For whole flows prefer PodLink: pc_observe once (snapshot+seq), pc_run one local script of semantic intents (condition waits, no settle), pass since_seq for diffs; pc_screencast is latest-JPEG ack/drop-old; pc_interrupt revokes the lease and halts a script. " +
 	"A locked PC cannot be driven; ask the user to unlock it."
 
 type toolSpec struct {
@@ -55,6 +52,15 @@ var toolActions = map[string]toolSpec{
 	"pc_process_list":      {"process_list", false, scopeProcesses, screenNone},
 	"pc_ui_tree":           {"ui_tree", false, scopeUI, screenNone},
 	"pc_ui_find":           {"ui_find", false, scopeUI, screenNone},
+	// PodLink realtime (docs/PODLINK.md). pc_run reads the tree, so its
+	// capability is pc:ui; input steps additionally require pc:input,
+	// enforced in backendRun before anything is sent. pc_interrupt
+	// bypasses the screen lease (screenNone) so it can land while a
+	// script holds it.
+	"pc_observe":    {"observe", false, scopeUI, screenRead},
+	"pc_run":        {"run", true, scopeUI, screenControl},
+	"pc_screencast": {"screencast", false, scopeScreen, screenRead},
+	"pc_interrupt":  {"interrupt", true, scopeInput, screenNone},
 }
 
 // toolsForScope is the tool list for a token: exactly the families its
@@ -361,5 +367,44 @@ var mcpTools = []map[string]any{
 		"inputSchema": schema([]string{"confirm"}, windowTargetProps(map[string]any{
 			"confirm": prop("boolean", "Must be true to confirm forceful process termination and possible data loss."),
 		})),
+	},
+	{
+		"name":        "pc_observe",
+		"description": "PodLink state plane: UIA semantic tree snapshot once, then diffs. First call returns {type:snapshot, seq, elements:[{key,ref,name,automation_id,control_type,bounds,x,y,enabled,focused}]}; pass since_seq back for {type:diff, seq, base_seq, added, removed, changed}. Stale since_seq, a window change or an oversized diff returns a resync snapshot instead of guessing. Password names are redacted; a locked/sensitive/console screen publishes an empty resync. Requires pc:ui (or pc:control).",
+		"inputSchema": schema(nil, map[string]any{
+			"since_seq": prop("integer", "Seq from the last pc_observe/pc_run result you hold. Omit for a snapshot."),
+			"handle":    prop("string", "Window handle from pc_list_windows. Defaults to the foreground window."),
+			"pid":       prop("integer", "Target the first visible top-level window of this process instead."),
+			"max_depth": prop("integer", "Tree depth cap, default 8, maximum 20."),
+			"max_nodes": prop("integer", "Total node cap, default 500, maximum 2000."),
+		}),
+	},
+	{
+		"name":        "pc_run",
+		"description": "PodLink control plane: run one local script of semantic intents on the PC under the screen lease, in one model turn. Steps: tap/click, type (submit optional, text never echoed), key, scroll, open_app, open_url, wait, assert, read. Target = {name} or {automation_id} or {control_type} or {ref} (uniqueness enforced) or {x,y} fallback. Waits are condition-based on fresh snapshots, never settle sleeps. Divergence (missing/ambiguous target, wait timeout, lease loss) stops the script and returns failed_step, error_code, outcome and the final observe diff; consequential input is never blind-retried. Requires pc:ui, and input steps also pc:input (pc:control covers both).",
+		"inputSchema": schema([]string{"steps"}, map[string]any{
+			"steps":     map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "description": "Up to 100 steps, e.g. [{intent:type,target:{name:Search},text:cats,submit:true},{intent:wait,text:results,timeout_ms:5000},{intent:read}]."},
+			"since_seq": prop("integer", "Seq you hold; the result's observe field is the diff from it."),
+			"handle":    prop("string", "Window handle to observe/target. Defaults to foreground."),
+			"pid":       prop("integer", "Target the first visible top-level window of this process instead."),
+		}),
+	},
+	{
+		"name":        "pc_screencast",
+		"description": "PodLink video plane: latest-JPEG frames for human eyes. action start|stop|frame|ack|status. Frames are acked (frame hands out and acks; or pass ack_seq): capture backs off while a frame is unacked and drops it after 1s instead of queueing stale frames (bounded queue 2, drop-old, latest-wins). frame returns the newest JPEG as an image plus seq/age_ms/dropped. fps default 5, max 15. Requires pc:screen (pc:read/pc:control cover it). Pause/revoke/interrupt stop it.",
+		"inputSchema": schema(nil, map[string]any{
+			"action":    enumProp("Default status.", "start", "stop", "frame", "ack", "status"),
+			"fps":       prop("integer", "Start only: frames per second, default 5, max 15."),
+			"max_width": prop("integer", "Start only: max frame width, default 960."),
+			"quality":   prop("integer", "Start only: JPEG quality, default 60."),
+			"since_seq": prop("integer", "Frame only: wait for a frame newer than this seq."),
+			"wait_ms":   prop("integer", "Frame only: wait budget, default 1000, max 5000."),
+			"ack_seq":   prop("integer", "Ack this frame seq (frame/ack actions)."),
+		}),
+	},
+	{
+		"name":        "pc_interrupt",
+		"description": "PodLink presence kill switch: revoke the screen lease, halt a running pc_run before its next input, stop screencast and hide the agent cursor. Lands even while a script holds the lease. Owner Pause and client revoke do the same. Requires pc:input (or pc:control).",
+		"inputSchema": schema(nil, map[string]any{}),
 	},
 }
