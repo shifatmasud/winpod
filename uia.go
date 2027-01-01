@@ -131,6 +131,49 @@ func (liveUITreeOps) Tree(hwnd uintptr, depth, nodeLimit int) (*uiRawNode, int, 
 func (liveUITreeOps) ResolveHWND(pid int) (uintptr, bool) { return platformHWNDForPID(pid) }
 func (liveUITreeOps) ForegroundHWND() uintptr             { return platformForegroundHWND() }
 
+// uiInvokeTarget identifies one snapshot node semantically, so the
+// platform layer can re-find the live element and act on it through
+// a control pattern instead of coordinates. Occurrence is the
+// snapshot key's occurrence among nodes sharing the identity base.
+type uiInvokeTarget struct {
+	Name         string
+	AutomationID string
+	ControlType  string
+	ClassName    string
+	Occurrence   int
+}
+
+// uiInvoker is the optional semantic-action seam: InvokePattern
+// first, then Toggle/SelectionItem, reporting which pattern acted.
+// invoked=false with err=nil means no pattern was available and the
+// caller falls back to coordinates; an error means a pattern call
+// itself failed and must not be blind-retried as a click.
+type uiInvoker interface {
+	Invoke(hwnd uintptr, target uiInvokeTarget) (method string, invoked bool, err error)
+}
+
+// uiEventSubscription is one live UIA event registration: Events
+// fires (coalesced, buffered) on structure/property/focus changes
+// in the subscribed window subtree.
+type uiEventSubscription interface {
+	Events() <-chan struct{}
+	Close()
+}
+
+// uiEventSource is the optional event-wait seam. Waits subscribe
+// once and wake on events instead of polling the tree on a cadence.
+type uiEventSource interface {
+	SubscribeUIEvents(hwnd uintptr) (uiEventSubscription, error)
+}
+
+func (liveUITreeOps) Invoke(hwnd uintptr, target uiInvokeTarget) (string, bool, error) {
+	return platformInvoke(hwnd, target)
+}
+
+func (liveUITreeOps) SubscribeUIEvents(hwnd uintptr) (uiEventSubscription, error) {
+	return platformSubscribeUIEvents(hwnd)
+}
+
 func truncateUIText(s string) string {
 	runes := []rune(s)
 	if len(runes) <= maxUINodeTextLength {

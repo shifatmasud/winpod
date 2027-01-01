@@ -779,27 +779,65 @@ func windowSummary(w *windowInfo) map[string]any {
 	return m
 }
 
-// foregroundSummary reports the foreground window after a short settle, so
-// an input result says what it led to.
+// uiEventChan subscribes to UIA events on hwnd when an event source
+// exists. ok=false means the caller uses its named fallback recheck.
+func (a *App) uiEventChan(hwnd uintptr) (events <-chan struct{}, closeFn func(), ok bool) {
+	src, isSrc := a.uiTreeOps().(uiEventSource)
+	if !isSrc || hwnd == 0 {
+		return nil, func() {}, false
+	}
+	sub, err := src.SubscribeUIEvents(hwnd)
+	if err != nil || sub == nil {
+		return nil, func() {}, false
+	}
+	return sub.Events(), sub.Close, true
+}
+
+// foregroundSummary reports the foreground window after the input's
+// effect lands: it wakes on the first UIA event (bounded by the old
+// 300ms settle cap) instead of always sleeping the full settle.
 func (a *App) foregroundSummary() map[string]any {
-	time.Sleep(300 * time.Millisecond)
+	if events, closeFn, ok := a.uiEventChan(a.uiTreeOps().ForegroundHWND()); ok {
+		defer closeFn()
+		select {
+		case <-events:
+		case <-time.After(300 * time.Millisecond):
+		}
+	} else {
+		time.Sleep(300 * time.Millisecond)
+	}
 	return windowSummary(a.desktop.status().Foreground)
 }
 
 func (a *App) waitForegroundChange(before *windowInfo, budget time.Duration) *windowInfo {
+	events, closeFn, hasEvents := a.uiEventChan(a.uiTreeOps().ForegroundHWND())
+	defer closeFn()
 	deadline := time.Now().Add(budget)
 	for {
 		now := a.desktop.status().Foreground
-		if !sameWindow(before, now) || time.Now().After(deadline) {
+		if !sameWindow(before, now) || !time.Now().Before(deadline) {
 			return now
 		}
-		time.Sleep(200 * time.Millisecond)
+		recheck := 200 * time.Millisecond
+		if hasEvents {
+			recheck = 500 * time.Millisecond // missed-event safety only
+		}
+		if remain := time.Until(deadline); remain < recheck {
+			recheck = remain
+		}
+		timer := time.NewTimer(recheck)
+		select {
+		case <-events:
+			timer.Stop()
+		case <-timer.C:
+		}
 	}
 }
 
 // backendWait mirrors phone_wait's basics: wait until a window whose title
 // contains the text exists (or is in the foreground), or the timeout runs
-// out. It never polls faster than the desktop changes.
+// out. It wakes on UIA focus/structure events; the timer is only a
+// missed-event safety recheck (250ms fallback without an event source).
 func (a *App) backendWait(ctx context.Context, args map[string]any) (json.RawMessage, error) {
 	text := argString(args, "text")
 	timeoutMs := argInt(args, "timeout_ms", 5000)
@@ -811,6 +849,12 @@ func (a *App) backendWait(ctx context.Context, args map[string]any) (json.RawMes
 	}
 	started := time.Now()
 	deadline := started.Add(time.Duration(timeoutMs) * time.Millisecond)
+	events, closeFn, hasEvents := a.uiEventChan(a.uiTreeOps().ForegroundHWND())
+	defer closeFn()
+	waitMode := "fallback_poll"
+	if hasEvents {
+		waitMode = "event"
+	}
 	for {
 		matched := false
 		if text == "" {
@@ -823,18 +867,30 @@ func (a *App) backendWait(ctx context.Context, args map[string]any) (json.RawMes
 				}
 			}
 		}
-		if matched || time.Now().After(deadline) {
+		if matched || !time.Now().Before(deadline) {
 			return marshalMap(map[string]any{
 				"matched":          matched,
 				"budget_exhausted": !matched,
 				"waited_ms":        time.Since(started).Milliseconds(),
+				"wait":             waitMode,
 				"foreground":       windowSummary(a.desktop.status().Foreground),
 			})
 		}
+		recheck := 250 * time.Millisecond
+		if hasEvents {
+			recheck = 500 * time.Millisecond
+		}
+		if remain := time.Until(deadline); remain < recheck {
+			recheck = remain
+		}
+		timer := time.NewTimer(recheck)
 		select {
+		case <-events:
+			timer.Stop()
 		case <-ctx.Done():
+			timer.Stop()
 			return nil, &backendError{Outcome: outcomeUnknown, Code: "request_cancelled", Msg: "request cancelled while waiting"}
-		case <-time.After(250 * time.Millisecond):
+		case <-timer.C:
 		}
 	}
 }
@@ -869,6 +925,7 @@ func (a *App) backendStatus(caller rpcCaller) (json.RawMessage, error) {
 		}
 	}
 	m["podlink"] = a.podlinkStatus(caller)
+	m["transport"] = a.transportStatus()
 	if info.Locked {
 		m["issues"] = []map[string]any{{
 			"code":        "screen_locked",

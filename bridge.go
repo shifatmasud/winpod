@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -75,14 +76,19 @@ func runClientCommand(cmd string, args []string) error {
 // paired is nil when the token came from --token or WINPOD_TOKEN: those
 // carry no refresh token, so a 401 then stays a 401.
 type bridgeClient struct {
-	base     string
-	mcpURL   string
-	http     *http.Client
-	mu       sync.Mutex
-	token    string
-	paired   *pairedServer
-	pairPath string
-	now      func() time.Time
+	base string
+	// relayBase is the paired Funnel/tailnet endpoint: token refresh
+	// always goes there (the LAN listener serves no OAuth), and a
+	// dead direct path falls back to it for the next call.
+	relayBase string
+	via       string // direct | relay, for logs
+	mcpURL    string
+	http      *http.Client
+	mu        sync.Mutex
+	token     string
+	paired    *pairedServer
+	pairPath  string
+	now       func() time.Time
 }
 
 func runBridge(args []string) error {
@@ -114,7 +120,8 @@ func runBridge(args []string) error {
 	if err != nil {
 		return err
 	}
-	log.Printf("[bridge] proxying stdio to %s", c.mcpURL)
+	c.preferDirect(context.Background())
+	log.Printf("[bridge] proxying stdio to %s (transport=%s)", c.mcpURL, c.via)
 	return serveBridge(context.Background(), os.Stdin, os.Stdout, c)
 }
 
@@ -169,9 +176,26 @@ func newClientFromArgs(raw, tokenFlag string) (*bridgeClient, error) {
 		return nil, fmt.Errorf("no token for %s - run \"winpod pair %s\" or pass --token / WINPOD_TOKEN", base, base)
 	}
 	c := &bridgeClient{
-		base:     base,
-		mcpURL:   base + "/mcp",
-		http:     &http.Client{Timeout: bridgeHTTPTimeout},
+		base:      base,
+		relayBase: base,
+		via:       "relay",
+		mcpURL:    base + "/mcp",
+		// One persistent connection pool: TCP keepalive on the
+		// 20s cadence, idle connections held for minutes, so a
+		// step never pays a fresh TCP+TLS (or relay) handshake.
+		http: &http.Client{
+			Timeout: bridgeHTTPTimeout,
+			Transport: &http.Transport{
+				DialContext: (&net.Dialer{
+					Timeout:   10 * time.Second,
+					KeepAlive: transportKeepalive,
+				}).DialContext,
+				MaxIdleConnsPerHost:   4,
+				IdleConnTimeout:       5 * time.Minute,
+				TLSHandshakeTimeout:   10 * time.Second,
+				ExpectContinueTimeout: time.Second,
+			},
+		},
 		token:    token,
 		paired:   paired,
 		pairPath: pairPath,
@@ -229,6 +253,13 @@ func serveBridge(ctx context.Context, in io.Reader, out io.Writer, c *bridgeClie
 func (c *bridgeClient) call(ctx context.Context, msg []byte) ([]byte, error) {
 	status, body, err := c.post(ctx, c.mcpURL, "application/json", msg)
 	if err != nil {
+		// A dead direct path falls back to the relay for the NEXT
+		// call. This call is never blind-retried: it may have
+		// delivered input before the connection died.
+		if c.via == "direct" && c.relayBase != "" && c.relayBase != c.base {
+			log.Printf("[bridge] direct path failed (%v); falling back to relay %s", err, c.relayBase)
+			c.base, c.mcpURL, c.via = c.relayBase, c.relayBase+"/mcp", "relay"
+		}
 		return nil, fmt.Errorf("upstream request failed: %w", err)
 	}
 	switch {
@@ -310,7 +341,7 @@ func (c *bridgeClient) refresh(ctx context.Context) error {
 	if c.paired == nil || c.paired.RefreshToken == "" {
 		return errors.New("no refresh token stored")
 	}
-	status, m, err := pairPostForm(c.http, ctx, c.base+"/oauth/token", url.Values{
+	status, m, err := pairPostForm(c.http, ctx, c.refreshBase()+"/oauth/token", url.Values{
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {c.paired.RefreshToken},
 		"client_id":     {c.paired.ClientID},
@@ -338,6 +369,90 @@ func (c *bridgeClient) refresh(ctx context.Context) error {
 		log.Printf("[bridge] refreshed the token but could not save it: %v", err)
 	}
 	return nil
+}
+
+// refreshBase is where OAuth lives: always the paired relay/tailnet
+// endpoint, never the plain-HTTP LAN listener.
+func (c *bridgeClient) refreshBase() string {
+	if c.relayBase != "" {
+		return c.relayBase
+	}
+	return c.base
+}
+
+// preferDirect asks the paired endpoint for its direct endpoints
+// (LAN first, then tailnet) and switches the data plane to the
+// first one that answers an authenticated health probe inside a
+// short budget. Any failure keeps the relay: direct is an
+// accelerator, never a startup blocker.
+func (c *bridgeClient) preferDirect(ctx context.Context) {
+	if os.Getenv("WINPOD_DIRECT") == "0" {
+		return
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	endpoints := c.directEndpoints(probeCtx)
+	for _, endpoint := range endpoints {
+		if endpoint == c.base || endpoint == "" {
+			continue
+		}
+		if c.probeHealth(probeCtx, endpoint) {
+			c.base, c.mcpURL, c.via = endpoint, endpoint+"/mcp", "direct"
+			return
+		}
+	}
+}
+
+// directEndpoints reads pc_status transport.direct_endpoints from
+// the authenticated /health document.
+func (c *bridgeClient) directEndpoints(ctx context.Context) []string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.refreshBase()+"/health", nil)
+	if err != nil {
+		return nil
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	var doc struct {
+		PC struct {
+			Transport struct {
+				DirectEndpoints []string `json:"direct_endpoints"`
+			} `json:"transport"`
+		} `json:"pc"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&doc) != nil {
+		return nil
+	}
+	return doc.PC.Transport.DirectEndpoints
+}
+
+// probeHealth answers whether endpoint serves WinPod for this token
+// inside 800ms.
+func (c *bridgeClient) probeHealth(ctx context.Context, endpoint string) bool {
+	probeCtx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
+	defer cancel()
+	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, endpoint+"/health", nil)
+	if err != nil {
+		return false
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	return resp.StatusCode == http.StatusOK
 }
 
 // compactFrame renders a validated JSON response as one line. A nil or

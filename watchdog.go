@@ -51,6 +51,10 @@ type tsWatchdog struct {
 	onRestart    func(reason string)
 	rebindAfter  time.Duration
 	restartAfter time.Duration
+	// onPeerPaths, when set, receives each status poll's peer paths
+	// (direct endpoint vs DERP/peer relay) for transport
+	// classification. Called without w.mu held.
+	onPeerPaths func(map[string]peerPath)
 
 	health            tailscaleHealth
 	hasSnapshot       bool
@@ -145,6 +149,22 @@ func (w *tsWatchdog) observeNotify(n ipn.Notify) {
 // observeStatus updates the health snapshot from a Tailscale status response
 // and runs any needed recovery step.
 func (w *tsWatchdog) observeStatus(ctx context.Context, st *ipnstate.Status, probeErr error) {
+	if st != nil && w.onPeerPaths != nil {
+		peers := map[string]peerPath{}
+		for _, p := range st.Peer {
+			if p == nil {
+				continue
+			}
+			relay := p.Relay
+			if relay == "" {
+				relay = p.PeerRelay
+			}
+			for _, ip := range p.TailscaleIPs {
+				peers[ip.String()] = peerPath{curAddr: p.CurAddr, relay: relay}
+			}
+		}
+		w.onPeerPaths(peers)
+	}
 	now := w.now()
 
 	var (

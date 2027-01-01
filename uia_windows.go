@@ -17,7 +17,10 @@ package main
 import (
 	"fmt"
 	"runtime"
+	"sync"
+	"sync/atomic"
 	"syscall"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 )
@@ -342,4 +345,350 @@ func platformHWNDForPID(pid int) (uintptr, bool) {
 func platformForegroundHWND() uintptr {
 	hwnd, _, _ := procGetForegroundWindow.Call()
 	return hwnd
+}
+
+// ---- Semantic invoke (InvokePattern first) ------------------------------
+//
+// Vtable indexes counted from the UIAutomationClient.idl declaration
+// order (cross-checked against the indexes above, which the tree walk
+// already relies on in production):
+//   IUIAutomation: AddPropertyChangedEventHandlerNativeArray=34,
+//     AddStructureChangedEventHandler=37, AddFocusChangedEventHandler=39,
+//     RemoveAllEventHandlers=41.
+//   IUIAutomationElement: GetCurrentPattern=16 (CurrentProcessId=20
+//     anchors the count). Pattern interfaces put their action first
+//     after IUnknown: Invoke/Toggle/Select are all index 3.
+
+const (
+	vUIA_AddPropertyChangedNative = 34
+	vUIA_AddStructureChanged      = 37
+	vUIA_AddFocusChanged          = 39
+	vUIA_RemoveAllEventHandlers   = 41
+
+	vElem_GetCurrentPattern = 16
+	vPattern_Action         = 3 // Invoke / Toggle / Select
+
+	patternInvoke        = 10000
+	patternSelectionItem = 10010
+	patternToggle        = 10015
+
+	treeScopeSubtree = 7 // Element|Children|Descendants
+)
+
+// UIA property ids the event wait subscribes to.
+var uiaWaitPropertyIDs = []int32{
+	30005, // Name
+	30008, // HasKeyboardFocus
+	30010, // IsEnabled
+	30045, // Value.Value
+}
+
+// platformInvoke re-finds the snapshot node in the live tree and acts
+// through its control pattern: Invoke first, then Toggle, then
+// SelectionItem.Select. No pattern = invoked=false (coordinate
+// fallback); a pattern call that fails = outcomeUnknown error, never
+// a blind coordinate retry. A node that vanished since the snapshot
+// is target_gone, also not a coordinate click into whatever replaced
+// it.
+func platformInvoke(hwnd uintptr, target uiInvokeTarget) (string, bool, error) {
+	if hwnd == 0 {
+		return "", false, nil
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	client, done, err := uiaStart()
+	if err != nil {
+		return "", false, &backendError{Outcome: outcomeNotSent, Code: "uia_unavailable", Msg: err.Error()}
+	}
+	defer done()
+
+	var root uintptr
+	r := uiaCall(client.automation, vUIA_ElementFromHandle, hwnd, uintptr(unsafe.Pointer(&root)))
+	if uiaHR(r) < 0 || root == 0 {
+		return "", false, notSent("target_gone", "the target window no longer exposes a UI Automation tree")
+	}
+	rootEl := uiaPtr(root)
+	found := uiaFindSemantic(client, rootEl, target, 0, &uiaFindState{remaining: 5000})
+	if found == nil {
+		uiaRelease(rootEl)
+		return "", false, notSent("target_gone",
+			"target %q is no longer in the window's UI tree; re-observe before acting", target.Name)
+	}
+	defer func() {
+		uiaRelease(found)
+		if found != rootEl {
+			uiaRelease(rootEl)
+		}
+	}()
+
+	for _, p := range []struct {
+		id     int
+		method string
+	}{
+		{patternInvoke, "invoke"},
+		{patternToggle, "toggle"},
+		{patternSelectionItem, "select"},
+	} {
+		var pattern uintptr
+		r := uiaCall(found, vElem_GetCurrentPattern, uintptr(p.id),
+			uintptr(unsafe.Pointer(&pattern)))
+		if uiaHR(r) < 0 || pattern == 0 {
+			continue // pattern not supported: try the next one
+		}
+		hr := uiaHR(uiaCall(uiaPtr(pattern), vPattern_Action))
+		uiaRelease(uiaPtr(pattern))
+		if hr < 0 {
+			return "", false, &backendError{Outcome: outcomeUnknown, Code: "invoke_failed",
+				Msg: fmt.Sprintf("UIA %s pattern call failed (HRESULT %#x); the action may have landed, re-observe before retrying",
+					p.method, uint32(hr))}
+		}
+		return p.method, true, nil
+	}
+	return "", false, nil
+}
+
+type uiaFindState struct {
+	remaining int
+	seen      int // matches of the identity base so far
+}
+
+// uiaIdentityBase mirrors flattenPodSnapshot's semantic key base, so
+// occurrence counting here lands on the same node the snapshot named.
+func uiaIdentityBase(node uiRawNode) string {
+	ct, ok := uiaControlTypeNames[node.ControlTypeID]
+	if !ok {
+		ct = "unknown"
+	}
+	if node.AutomationID != "" {
+		return "uia|id|" + node.AutomationID + "|" + ct
+	}
+	name := node.Name
+	if node.Password {
+		name = ""
+	}
+	return "uia|" + ct + "|" + node.ClassName + "|" + name
+}
+
+func uiaTargetBase(target uiInvokeTarget) string {
+	if target.AutomationID != "" {
+		return "uia|id|" + target.AutomationID + "|" + target.ControlType
+	}
+	return "uia|" + target.ControlType + "|" + target.ClassName + "|" + target.Name
+}
+
+// uiaFindSemantic DFS-walks the control view in snapshot order. It
+// returns the found element with ownership transferred to the
+// caller; the element passed in stays the caller's to release
+// (unless it is the one returned).
+func uiaFindSemantic(client *uiaClient, el unsafe.Pointer, target uiInvokeTarget, depth int, st *uiaFindState) unsafe.Pointer {
+	if st.remaining <= 0 || depth > maxUITreeDepth {
+		return nil
+	}
+	st.remaining--
+	if node, ok := uiaReadElement(el); ok {
+		if uiaIdentityBase(node) == uiaTargetBase(target) {
+			if st.seen == target.Occurrence {
+				return el
+			}
+			st.seen++
+		}
+	}
+	var child uintptr
+	r := uiaCall(client.walker, vWalker_GetFirstChildElement, uintptr(el), uintptr(unsafe.Pointer(&child)))
+	if uiaHR(r) < 0 {
+		return nil
+	}
+	for child != 0 && st.remaining > 0 {
+		childEl := uiaPtr(child)
+		if found := uiaFindSemantic(client, childEl, target, depth+1, st); found != nil {
+			if found != childEl {
+				uiaRelease(childEl)
+			}
+			return found
+		}
+		var next uintptr
+		r = uiaCall(client.walker, vWalker_GetNextSiblingElement, uintptr(childEl), uintptr(unsafe.Pointer(&next)))
+		uiaRelease(childEl)
+		if uiaHR(r) < 0 {
+			break
+		}
+		child = next
+	}
+	if child != 0 {
+		uiaRelease(uiaPtr(child))
+	}
+	return nil
+}
+
+// ---- UIA event subscription ---------------------------------------------
+//
+// One handler COM object serves the structure/property/focus handler
+// interfaces: all three are IUnknown + one Handle method at vtable
+// index 3, and QueryInterface accepts each handler IID. The handler
+// only coalesces wakeups into a buffered channel; condition checking
+// stays in the wait loop's tree walk.
+
+var (
+	iidIUnknown     = makeGUID(0x00000000, 0x0000, 0x0000, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46)
+	iidUIAEvent     = makeGUID(0x146c3c17, 0xf12e, 0x4e22, 0x8c, 0x27, 0xf8, 0x94, 0xb9, 0xb7, 0x9c, 0x69)
+	iidUIAProperty  = makeGUID(0x40cd37d4, 0xc756, 0x4b0c, 0x8c, 0x6f, 0xbd, 0xdf, 0xee, 0xb1, 0x3b, 0x50)
+	iidUIAStructure = makeGUID(0xe81d1b4e, 0x11c5, 0x42f8, 0x97, 0x54, 0xe7, 0x03, 0x6c, 0x79, 0xf0, 0x54)
+	iidUIAFocus     = makeGUID(0xc270f6b5, 0x5c69, 0x4290, 0x97, 0x45, 0x7a, 0x7f, 0x97, 0x16, 0x94, 0x68)
+)
+
+type uiaHandlerVTable struct {
+	queryInterface uintptr
+	addRef         uintptr
+	release        uintptr
+	handle         uintptr
+}
+
+type uiaEventHandler struct {
+	vtable *uiaHandlerVTable
+	refs   int32
+	events chan struct{}
+}
+
+var (
+	uiaHandlerVTableOnce sync.Once
+	uiaHandlerVTableInst *uiaHandlerVTable
+	// Live handlers stay registered here until their subscription
+	// goroutine has removed the UIA registration and a grace period
+	// has passed, so an in-flight callback can never touch a freed
+	// handler.
+	uiaLiveHandlers sync.Map // *uiaEventHandler -> struct{}
+)
+
+func uiaHandlerVTablePtr() *uiaHandlerVTable {
+	uiaHandlerVTableOnce.Do(func() {
+		uiaHandlerVTableInst = &uiaHandlerVTable{
+			queryInterface: syscall.NewCallback(uiaHandlerQueryInterface),
+			addRef:         syscall.NewCallback(uiaHandlerAddRef),
+			release:        syscall.NewCallback(uiaHandlerRelease),
+			handle:         syscall.NewCallback(uiaHandlerHandle),
+		}
+	})
+	return uiaHandlerVTableInst
+}
+
+func uiaHandlerFromThis(this uintptr) *uiaEventHandler {
+	return (*uiaEventHandler)(uiaPtr(this))
+}
+
+func uiaHandlerQueryInterface(this, riid, ppv uintptr) uintptr {
+	if ppv == 0 {
+		return 0x80004003 // E_POINTER
+	}
+	out := (*uintptr)(uiaPtr(ppv))
+	if riid == 0 {
+		*out = 0
+		return 0x80004003
+	}
+	asked := *(*guid)(uiaPtr(riid))
+	for _, iid := range []guid{iidIUnknown, iidUIAEvent, iidUIAProperty, iidUIAStructure, iidUIAFocus} {
+		if asked == iid {
+			*out = this
+			uiaHandlerAddRef(this)
+			return 0 // S_OK
+		}
+	}
+	*out = 0
+	return 0x80004002 // E_NOINTERFACE
+}
+
+func uiaHandlerAddRef(this uintptr) uintptr {
+	h := uiaHandlerFromThis(this)
+	return uintptr(atomic.AddInt32(&h.refs, 1))
+}
+
+func uiaHandlerRelease(this uintptr) uintptr {
+	h := uiaHandlerFromThis(this)
+	return uintptr(atomic.AddInt32(&h.refs, -1))
+}
+
+// uiaHandlerHandle covers all three Handle signatures; unused
+// argument slots are ignored. It must never block: wakeups coalesce.
+func uiaHandlerHandle(this, sender, a, b, c uintptr) uintptr {
+	h := uiaHandlerFromThis(this)
+	select {
+	case h.events <- struct{}{}:
+	default:
+	}
+	return 0 // S_OK
+}
+
+type uiaSubscription struct {
+	events chan struct{}
+	done   chan struct{}
+	once   sync.Once
+}
+
+func (s *uiaSubscription) Events() <-chan struct{} { return s.events }
+func (s *uiaSubscription) Close() {
+	s.once.Do(func() { close(s.done) })
+}
+
+// platformSubscribeUIEvents registers structure/property handlers on
+// the window subtree plus a global focus handler, on a dedicated
+// MTA thread that owns the registration until Close. Registration
+// failure is reported synchronously so the wait can fall back
+// honestly instead of sleeping on a dead subscription.
+func platformSubscribeUIEvents(hwnd uintptr) (uiEventSubscription, error) {
+	if hwnd == 0 {
+		return nil, fmt.Errorf("no window to subscribe to")
+	}
+	sub := &uiaSubscription{events: make(chan struct{}, 1), done: make(chan struct{})}
+	handler := &uiaEventHandler{vtable: uiaHandlerVTablePtr(), refs: 1, events: sub.events}
+	uiaLiveHandlers.Store(handler, struct{}{})
+	ready := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		defer func() {
+			// Grace for in-flight callbacks after removal, then the
+			// handler may be collected.
+			time.Sleep(100 * time.Millisecond)
+			uiaLiveHandlers.Delete(handler)
+		}()
+		client, done, err := uiaStart()
+		if err != nil {
+			ready <- err
+			return
+		}
+		defer done()
+		var root uintptr
+		r := uiaCall(client.automation, vUIA_ElementFromHandle, hwnd, uintptr(unsafe.Pointer(&root)))
+		if uiaHR(r) < 0 || root == 0 {
+			ready <- fmt.Errorf("target window exposes no UI Automation tree")
+			return
+		}
+		defer uiaRelease(uiaPtr(root))
+		handlerPtr := uintptr(unsafe.Pointer(handler))
+		r = uiaCall(client.automation, vUIA_AddStructureChanged,
+			root, treeScopeSubtree, 0, handlerPtr)
+		if uiaHR(r) < 0 {
+			ready <- fmt.Errorf("AddStructureChangedEventHandler failed: HRESULT %#x", uint32(uiaHR(r)))
+			return
+		}
+		// Property + focus are best-effort widening: structure alone
+		// already wakes on nodes appearing/disappearing.
+		_ = uiaCall(client.automation, vUIA_AddPropertyChangedNative,
+			root, treeScopeSubtree, 0, handlerPtr,
+			uintptr(unsafe.Pointer(&uiaWaitPropertyIDs[0])), uintptr(len(uiaWaitPropertyIDs)))
+		_ = uiaCall(client.automation, vUIA_AddFocusChanged, 0, handlerPtr)
+		ready <- nil
+		<-sub.done
+		_ = uiaCall(client.automation, vUIA_RemoveAllEventHandlers)
+	}()
+	select {
+	case err := <-ready:
+		if err != nil {
+			return nil, err
+		}
+		return sub, nil
+	case <-time.After(5 * time.Second):
+		sub.Close()
+		return nil, fmt.Errorf("UIA event registration timed out")
+	}
 }

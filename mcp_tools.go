@@ -6,7 +6,7 @@ const mcpInstructions = "WinPod drives a real Windows PC. " +
 	"Control tools return `outcome`: `sent`, `not_sent` (fix error_code/hint, retry) or `unknown` (check pc_screenshot/pc_status.last_actions, never blindly resend). " +
 	"pc_type types at focus without replacing text; clear first (pc_click, pc_key ctrl+a). Long text: pc_clipboard_set then pc_key ctrl+v. " +
 	"Use pc_wait/pc_list_windows instead of polling, pc_window_* with handles instead of dragging, pc_window_focus before typing into a background window. " +
-	"For whole flows prefer PodLink: pc_observe once (snapshot+seq), pc_run one local script of semantic intents (condition waits, no settle), pass since_seq for diffs; pc_screencast is latest-JPEG ack/drop-old; pc_interrupt revokes the lease and halts a script. " +
+	"For whole flows prefer PodLink: pc_observe once (snapshot+seq), pc_run one local script of semantic intents (UIA event waits, InvokePattern-first taps, no settle), pass since_seq for diffs; pc_screencast is latest-JPEG ack/drop-old; pc_interrupt revokes the lease and halts a script. " +
 	"A locked PC cannot be driven; ask the user to unlock it."
 
 type toolSpec struct {
@@ -115,7 +115,7 @@ func windowTargetProps(extra map[string]any) map[string]any {
 var mcpTools = []map[string]any{
 	{
 		"name":        "pc_status",
-		"description": "PC state: hostname, os_version, screen_size, is_locked, cursor position, foreground window (handle, title, process, pid), network_mode, funnel_ready, tailscale_online, screen_lease (present while a client holds the screen lease), issues[] when something needs the user (e.g. the PC is locked), and last_actions (the 5 most recent inputs with their outcome). Read last_actions after an `unknown` outcome before retrying.",
+		"description": "PC state: hostname, os_version, screen_size, is_locked, cursor position, foreground window (handle, title, process, pid), network_mode, funnel_ready, tailscale_online, screen_lease (present while a client holds the screen lease), transport {kind: direct|relay, via: lan|tailnet|derp|funnel, rtt_ms, direct_endpoints[] (try before the relay), persistent_channels}, issues[] when something needs the user (e.g. the PC is locked), and last_actions (the 5 most recent inputs with their outcome). Read last_actions after an `unknown` outcome before retrying.",
 		"inputSchema": schema(nil, map[string]any{}),
 	},
 	{
@@ -381,7 +381,7 @@ var mcpTools = []map[string]any{
 	},
 	{
 		"name":        "pc_run",
-		"description": "PodLink control plane: run one local script of semantic intents on the PC under the screen lease, in one model turn. Steps: tap/click, type (submit optional, text never echoed), key, scroll, open_app, open_url, wait, assert, read. Target = {name} or {automation_id} or {control_type} or {ref} (uniqueness enforced) or {x,y} fallback. Waits are condition-based on fresh snapshots, never settle sleeps. Divergence (missing/ambiguous target, wait timeout, lease loss) stops the script and returns failed_step, error_code, outcome and the final observe diff; consequential input is never blind-retried. Requires pc:ui, and input steps also pc:input (pc:control covers both).",
+		"description": "PodLink control plane: run one local script of semantic intents on the PC under the screen lease, in one model turn. Steps: tap/click, type (submit optional, text never echoed), key, scroll, open_app, open_url, wait, assert, read. Target = {name} or {automation_id} or {control_type} or {ref} (uniqueness enforced) or {x,y} fallback. Tap/click acts through the UIA InvokePattern first (then Toggle/SelectionItem; result via names the path), coordinates only as fallback. Waits wake on UIA structure/property/focus events, never settle sleeps or polling (result wait names event vs fallback_poll). Divergence (missing/ambiguous target, wait timeout, lease loss) stops the script and returns failed_step, error_code, outcome and the final observe diff; consequential input is never blind-retried. Requires pc:ui, and input steps also pc:input (pc:control covers both).",
 		"inputSchema": schema([]string{"steps"}, map[string]any{
 			"steps":     map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "description": "Up to 100 steps, e.g. [{intent:type,target:{name:Search},text:cats,submit:true},{intent:wait,text:results,timeout_ms:5000},{intent:read}]."},
 			"since_seq": prop("integer", "Seq you hold; the result's observe field is the diff from it."),

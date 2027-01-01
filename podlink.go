@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -36,9 +37,18 @@ import (
 const (
 	podlinkMaxDiffNodes  = 120
 	podlinkMaxSteps      = 100
-	podlinkWaitPoll      = 50 * time.Millisecond
 	podlinkAckTimeout    = time.Second
 	podlinkFrameQueueCap = 2
+	// podlinkWaitSafetyRecheck bounds how long an event-driven wait
+	// trusts the event stream before re-walking once anyway: UIA
+	// events are the wakeup, this is only missed-event insurance
+	// (a provider that never raises), not settle polling.
+	podlinkWaitSafetyRecheck = 2 * time.Second
+	// podlinkWaitFallbackPoll is the recheck cadence when no UIA
+	// event source exists (non-Windows build, registration failure).
+	// It is reported as wait:"fallback_poll" so the degraded mode
+	// is never silent.
+	podlinkWaitFallbackPoll = 250 * time.Millisecond
 )
 
 // ---- State plane --------------------------------------------------------
@@ -62,6 +72,7 @@ type podNode struct {
 type podSnapshot struct {
 	Target    string    `json:"target"`
 	Window    string    `json:"-"` // identity for window-change resync
+	HWND      uintptr   `json:"-"` // live window, for invoke/event seams
 	Title     string    `json:"title"`
 	Process   string    `json:"process"`
 	Text      string    `json:"text"`
@@ -842,6 +853,7 @@ func (a *App) capturePodSnapshot(ctx context.Context, args map[string]any) (*pod
 	}
 	snap := flattenPodSnapshot(targetDesc, title, process, raw)
 	snap.Window = windowID
+	snap.HWND = hwnd
 	snap.Truncated = truncated
 	return snap, nil
 }
@@ -952,6 +964,20 @@ func resolvePodTarget(snap *podSnapshot, target map[string]any) (*podNode, error
 	return &matches[0], nil
 }
 
+// podNodeOccurrence reads the occurrence suffix flattenPodSnapshot
+// minted into the semantic key ("...|<occurrence>").
+func podNodeOccurrence(key string) int {
+	i := strings.LastIndex(key, "|")
+	if i < 0 {
+		return 0
+	}
+	n, err := strconv.Atoi(key[i+1:])
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
 func podConditionMet(snap *podSnapshot, step map[string]any) bool {
 	if text := argString(step, "text"); text != "" {
 		if strings.Contains(strings.ToLower(snap.Text), strings.ToLower(text)) ||
@@ -998,9 +1024,9 @@ func (a *App) checkPodDriver(caller rpcCaller, gen int64) error {
 // podRunCache is speculative snapshot reuse inside one pc_run: a tree
 // walked for a wait/read stays valid for the next step's target
 // resolution and for the final observe until an input lands (input
-// dirties it) or it ages past podlinkSnapReuse. Wait polls are spaced
-// wider (podlinkWaitPoll), so polling always re-walks; only
-// back-to-back steps reuse. Each reuse saves one full UIA tree walk.
+// dirties it) or it ages past podlinkSnapReuse. Event waits wake
+// far apart, so a wait always re-walks; only back-to-back steps
+// reuse. Each reuse saves one full UIA tree walk.
 const podlinkSnapReuse = 40 * time.Millisecond
 
 type podRunCache struct {
@@ -1142,9 +1168,6 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 		if err != nil {
 			return nil, err
 		}
-		if node.X == nil || node.Y == nil {
-			return nil, notSent("target_no_bounds", "target %q has no bounds to click", node.Name)
-		}
 		if !node.Enabled {
 			return nil, notSent("target_disabled", "target %q is disabled", node.Name)
 		}
@@ -1154,20 +1177,59 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 		if err := a.checkPodDriver(caller, gen); err != nil {
 			return nil, err
 		}
-		if err := a.guardDesktopClick(&clickTarget{*node.X, *node.Y}); err != nil {
-			return nil, err
-		}
-		state.setCursor(caller, *node.X, *node.Y, "tap "+node.Name)
 		button := strings.ToLower(argString(step, "button"))
 		if button == "" {
 			button = "left"
 		}
+		// Semantic first: a plain left tap on an identified node goes
+		// through its UIA control pattern (Invoke, then Toggle /
+		// SelectionItem) — no cursor travel, no 30ms settle, no
+		// coordinate guessing. Right/double clicks and raw {x,y}
+		// targets have no pattern meaning and stay coordinate input.
+		// A pattern call that fails is reported, never blind-retried
+		// as a click (the action may have landed).
+		if button == "left" && !argBool(step, "double_click") && node.Ref != "" {
+			if invoker, ok := a.uiTreeOps().(uiInvoker); ok {
+				if node.X != nil && node.Y != nil {
+					if err := a.guardDesktopClick(&clickTarget{*node.X, *node.Y}); err != nil {
+						return nil, err
+					}
+					state.setCursor(caller, *node.X, *node.Y, "tap "+node.Name)
+				} else if err := a.guardDesktop(); err != nil {
+					return nil, err
+				}
+				cache.invalidate()
+				method, invoked, err := invoker.Invoke(snap.HWND, uiInvokeTarget{
+					Name: node.Name, AutomationID: node.AutomationID,
+					ControlType: node.ControlType, ClassName: node.ClassName,
+					Occurrence: podNodeOccurrence(node.Key),
+				})
+				if err != nil {
+					return nil, err
+				}
+				if invoked {
+					result := map[string]any{"intent": intent, "ref": node.Ref,
+						"name": node.Name, "via": method}
+					if node.X != nil && node.Y != nil {
+						result["x"], result["y"] = *node.X, *node.Y
+					}
+					return result, nil
+				}
+			}
+		}
+		if node.X == nil || node.Y == nil {
+			return nil, notSent("target_no_bounds", "target %q has no bounds to click and no UIA pattern to invoke", node.Name)
+		}
+		if err := a.guardDesktopClick(&clickTarget{*node.X, *node.Y}); err != nil {
+			return nil, err
+		}
+		state.setCursor(caller, *node.X, *node.Y, "tap "+node.Name)
 		cache.invalidate()
 		if err := a.desktop.click(*node.X, *node.Y, button, argBool(step, "double_click")); err != nil {
 			return nil, err
 		}
 		return map[string]any{"intent": intent, "ref": node.Ref, "name": node.Name,
-			"x": *node.X, "y": *node.Y}, nil
+			"x": *node.X, "y": *node.Y, "via": "coordinates"}, nil
 	case "type":
 		text := argString(step, "text")
 		submit := argBool(step, "submit")
@@ -1293,20 +1355,44 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 		if timeoutMs > 30000 {
 			timeoutMs = 30000
 		}
-		deadline := time.Now().Add(time.Duration(timeoutMs) * time.Millisecond)
+		started := time.Now()
+		deadline := started.Add(time.Duration(timeoutMs) * time.Millisecond)
 		_, haltCh, _ := state.generation()
+		// Event-driven wait: subscribe to UIA structure/property/focus
+		// events on the target window BEFORE the first check (no
+		// missed-change race), then wake on events instead of polling
+		// the tree on a cadence. The only timers left are the deadline,
+		// a 2s missed-event safety recheck, and halt/pause/context.
+		// Without an event source the wait degrades to a named
+		// 250ms fallback recheck, reported in the result.
+		waitMode := "fallback_poll"
+		var events <-chan struct{}
+		if src, ok := a.uiTreeOps().(uiEventSource); ok && timeoutMs > 0 {
+			if hwnd, _, err := uiTreeTarget(runArgs, a.uiTreeOps()); err == nil && hwnd != 0 {
+				if sub, err := src.SubscribeUIEvents(hwnd); err == nil && sub != nil {
+					defer sub.Close()
+					events = sub.Events()
+					waitMode = "event"
+				}
+			}
+		}
+		checks := 0
 		for {
 			snap, err := a.capturePodSnapshot(ctx, runArgs)
 			if err != nil {
 				return nil, err
 			}
+			checks++
 			if cache != nil {
 				cache.snap, cache.at, cache.dirty = snap, time.Now(), false
 			}
 			if podConditionMet(snap, step) {
-				return map[string]any{"intent": intent, "found": true}, nil
+				return map[string]any{"intent": intent, "found": true,
+					"wait": waitMode, "checks": checks,
+					"waited_ms": time.Since(started).Milliseconds()}, nil
 			}
-			if !time.Now().Before(deadline) {
+			remain := time.Until(deadline)
+			if remain <= 0 {
 				code := "wait_timeout"
 				if intent == "assert" {
 					code = "assert_failed"
@@ -1314,11 +1400,17 @@ func (a *App) runPodStep(ctx context.Context, runArgs, step map[string]any, call
 				return nil, notSent(code, "%s: condition not met within %dms (text=%q window_title=%q)",
 					code, timeoutMs, argString(step, "text"), argString(step, "window_title"))
 			}
-			// Condition wait: re-check on a short cadence, wake
-			// immediately on halt/pause/context — never a settle sleep
-			// that assumes the screen is ready afterwards.
-			timer := time.NewTimer(podlinkWaitPoll)
+			recheck := podlinkWaitFallbackPoll
+			if events != nil {
+				recheck = podlinkWaitSafetyRecheck
+			}
+			if remain < recheck {
+				recheck = remain
+			}
+			timer := time.NewTimer(recheck)
 			select {
+			case <-events:
+				timer.Stop()
 			case <-haltCh:
 				timer.Stop()
 				return nil, notSent("lease_lost", "lease_lost: interrupted while waiting; the script stopped")

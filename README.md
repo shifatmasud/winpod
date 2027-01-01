@@ -104,6 +104,11 @@ a state directory at a time; this keeps revocation and pairing state from
 being overwritten by a stale second process. `TS_HOSTNAME` changes the
 node name (default `winpod`), `TS_MODE=tailnet` serves only inside your
 tailnet instead of public Funnel, `TS_AUTHKEY` can pre-authorize the node.
+Direct transport: paired clients prefer LAN-direct (private interfaces
+only, authenticated routes only, port 47615; `WINPOD_LAN_DIRECT=0`
+disables) and tailnet-direct over the Funnel relay; `pc_status.transport`
+reports `direct|relay` + RTT + `direct_endpoints`, and `/podlink/channel`
+is a persistent keepalive WebSocket (docs/PODLINK.md).
 
 ## Console commands
 
@@ -116,7 +121,7 @@ token requests), `unlock` (lift the wrong-pairing-code lockout),
 
 | Tool | Scope | What it does |
 |---|---|---|
-| `pc_status` | read | hostname, Windows version, screen size, locked?, cursor, foreground window, Funnel/Tailscale health, recent inputs |
+| `pc_status` | read | hostname, Windows version, screen size, locked?, cursor, foreground window, Funnel/Tailscale health, transport direct\|relay + RTT + direct endpoints, recent inputs |
 | `pc_system_info` | `pc:system` | Windows build/display version, CPU, memory, uptime, drive free space, network interfaces, monitor topology + DPI |
 | `pc_screenshot` | read | JPEG of the primary display (`max_width`, `quality`) |
 | `pc_list_windows` | read | visible windows: handle, title, process, pid, bounds, state, foreground |

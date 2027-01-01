@@ -151,6 +151,11 @@ type App struct {
 	podlinkMu    sync.Mutex
 	podlinkState *podlinkState
 	uiOps        uiTreeOps
+
+	// Direct-transport state (transport.go), lazily created like
+	// podlinkState.
+	transportMu    sync.Mutex
+	transportState *transportState
 }
 
 func randomB64(n int) string {
@@ -280,6 +285,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/files":
 		a.handleFiles(w, r)
+		return
+	case "/podlink/channel":
+		a.handleChannel(w, r)
 		return
 	}
 
@@ -430,8 +438,16 @@ func main() {
 	app.funnelReady.Store(true)
 
 	serveErr := make(chan error, 2)
-	public := limitListener(ln, maxPublicConns)
-	go func() { serveErr <- newPublicServer(app).Serve(public) }()
+	// The tsnet listener carries tailnet-direct and Funnel-relay on
+	// the same port (ListenFunnel listens on both); the transport
+	// wrapper classifies each connection direct|relay. LAN direct
+	// serves alongside it on the PC's private interfaces.
+	public := &transportListener{
+		Listener: limitListener(ln, maxPublicConns),
+		app:      app,
+	}
+	go func() { serveErr <- newTransportServer(app).Serve(public) }()
+	app.startLANDirect()
 
 	// Monitor runtime Tailscale health: detect key expiry / NeedsLogin and
 	// try a rebind if stuck offline. Unlike on the phone there is no
@@ -457,6 +473,7 @@ func main() {
 			emit("Tailscale looks stuck (%s). Check this PC's internet connection; if it does not recover, close WinPod and run it again.", reason)
 		},
 	)
+	wd.onPeerPaths = app.transport().setPeers
 	app.watchdog.Store(wd)
 	go wd.run(watchdogCtx, lc, watchdogPollInterval)
 

@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- Direct persistent transport (docs/PODLINK.md "Transport"): the same
+  authenticated handler now serves LAN-direct (private interfaces
+  only, authenticated routes only, no OAuth/pairing over plain HTTP;
+  `WINPOD_LAN_DIRECT=0` disables, `WINPOD_DIRECT_PORT` moves it),
+  tailnet-direct and Funnel-relay, in that client preference order.
+  `pc_status.transport` reports `direct|relay` + via
+  (lan/tailnet/derp/funnel, DERP truth from the Tailscale status
+  poll) + measured RTT + `direct_endpoints`. `/podlink/channel` is a
+  persistent bearer-authenticated WebSocket with 20s ping keepalive
+  and pong-measured RTT; accepted sockets get TCP keepalive/NoDelay.
+  `winpod bridge` probes direct endpoints first, keeps one persistent
+  connection pool, refreshes tokens only via the relay endpoint, and
+  falls back to relay for the next call if the direct path dies
+  (never blind-retries the failed call).
+- Event-driven UIA waits: `pc_run` wait/assert and `pc_wait` subscribe
+  to UIA structure/property/focus events and wake on change; the old
+  50ms settle polling is gone (2s missed-event safety recheck only,
+  named 250ms `fallback_poll` when no event source exists). Results
+  report `wait`, `checks` and `waited_ms`.
+- Semantic-first taps: `pc_run` tap/click re-finds the node and acts
+  through InvokePattern, then Toggle, then SelectionItem.Select;
+  coordinates are the named fallback (`via` in the step result). A
+  failed pattern call is `unknown`, never blind-retried as a click;
+  a vanished target is `target_gone`, not a click into its place.
+
 - PodLink latency pipelining (docs/PODLINK.md): wait/read snapshots
   are reused by the next `pc_run` step and the final observe until an
   input dirties them (10-step flow: 10 UIA tree walks -> 6), and a
