@@ -350,7 +350,11 @@ func (h *uiHandler) serveAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		result, err := uiUpdateActionHook(body.Action)
 		if err != nil {
-			writeUIError(w, http.StatusInternalServerError, "update_failed", err.Error())
+			// The result carries the honest status (state/message);
+			// include it so the UI shows the reason, not just a code.
+			writeUIJSON(w, http.StatusInternalServerError, map[string]any{
+				"error": "update_failed", "message": err.Error(), "result": result,
+			})
 			return
 		}
 		writeUIJSON(w, http.StatusOK, map[string]any{"ok": true, "result": result})

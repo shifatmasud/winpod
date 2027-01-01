@@ -64,7 +64,7 @@ export interface WinPodStatus {
   registered_count: number;
   tailscale: { online: boolean; backend_state: string; key_expired: boolean } | null;
   last_actions: WinPodAction[];
-  update: { state: string; current: string; latest: string; message: string } | null;
+  update: { state: string; current: string; latest: string; message: string; checked_at?: number } | null;
   sentry: { configured: boolean; state: string; message: string };
   settings: WinPodSettings;
 }
@@ -131,8 +131,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T
       try {
         const parsed = JSON.parse(text) as Record<string, unknown>;
         data = parsed as T;
-        if (!res.ok && typeof parsed.error === "string") error = parsed.error;
-        if (!res.ok && !error && typeof parsed.message === "string") error = parsed.message;
+        // Human message first: parsed.error is a machine code
+        // ("update_failed") and showing it swallows the real reason.
+        if (!res.ok && typeof parsed.message === "string") error = parsed.message;
+        if (!res.ok && !error && typeof parsed.error === "string") error = parsed.error;
       } catch {
         if (!res.ok && !text.trimStart().startsWith("<")) error = text.slice(0, 200);
       }

@@ -118,6 +118,12 @@ func (u *updater) assetFor(m *releaseManifest) (*releaseAsset, error) {
 	return nil, fmt.Errorf("no %s/%s asset in release %s", runtime.GOOS, runtime.GOARCH, m.Version)
 }
 
+// download fetches the asset to dst, resuming a partial file left by an
+// interrupted run with a Range request instead of restarting from zero.
+// The partial is only trusted after the whole-file SHA-256 and size
+// match the signed manifest; a checksum mismatch deletes it so a
+// corrupt partial can never poison the next attempt. A server that
+// ignores Range (200 instead of 206) restarts the file cleanly.
 func (u *updater) download(a *releaseAsset, dst string) error {
 	if !strings.HasPrefix(a.URL, "https://") {
 		return fmt.Errorf("refusing non-https asset URL")
@@ -126,28 +132,67 @@ func (u *updater) download(a *releaseAsset, dst string) error {
 	if client == nil {
 		client = &http.Client{Timeout: 5 * time.Minute}
 	}
-	resp, err := client.Get(a.URL)
-	if err != nil {
-		return err
+	var have int64
+	if info, err := os.Stat(dst); err == nil {
+		have = info.Size()
+		if have > a.Size {
+			os.Remove(dst)
+			have = 0
+		}
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download: %s", resp.Status)
+	if have < a.Size {
+		req, err := http.NewRequest(http.MethodGet, a.URL, nil)
+		if err != nil {
+			return err
+		}
+		if have > 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return err // partial kept: next attempt resumes
+		}
+		defer resp.Body.Close()
+		appendMode := have > 0 && resp.StatusCode == http.StatusPartialContent
+		if resp.StatusCode != http.StatusOK && !appendMode {
+			return fmt.Errorf("download: %s", resp.Status)
+		}
+		flags := os.O_CREATE | os.O_WRONLY
+		if appendMode {
+			flags |= os.O_APPEND
+		} else {
+			flags |= os.O_TRUNC
+			have = 0
+		}
+		f, err := os.OpenFile(dst, flags, 0o755)
+		if err != nil {
+			return err
+		}
+		n, err := io.Copy(f, io.LimitReader(resp.Body, a.Size-have+1))
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return err // partial kept for resume
+		}
+		have += n
 	}
-	f, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	if have != a.Size {
+		return fmt.Errorf("asset size mismatch (got %d bytes, want %d); partial kept for resume", have, a.Size)
+	}
+	f, err := os.Open(dst)
 	if err != nil {
 		return err
 	}
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, maxAssetBytes+1))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
+	_, err = io.Copy(h, f)
+	f.Close()
 	if err != nil {
 		return err
 	}
-	if n != a.Size || hex.EncodeToString(h.Sum(nil)) != strings.ToLower(a.SHA256) {
-		return fmt.Errorf("asset checksum/size mismatch (got %d bytes)", n)
+	if hex.EncodeToString(h.Sum(nil)) != strings.ToLower(a.SHA256) {
+		os.Remove(dst)
+		return fmt.Errorf("asset checksum mismatch (got %d bytes); partial discarded", have)
 	}
 	return nil
 }
@@ -165,7 +210,6 @@ func (u *updater) apply(m *releaseManifest, repair bool) error {
 	dir := filepath.Dir(u.exePath)
 	tmp := filepath.Join(dir, ".winpod-update.tmp")
 	backup := u.exePath + ".bak"
-	defer os.Remove(tmp)
 	if err := u.download(a, tmp); err != nil {
 		return err
 	}
@@ -215,11 +259,24 @@ func fetchManifest(client *http.Client) (*releaseManifest, error) {
 	if err != nil || len(pub) != ed25519.PublicKeySize {
 		return nil, fmt.Errorf("this build has no embedded release key; updates are disabled")
 	}
+	return fetchManifestFrom(client, updateManifestURL, ed25519.PublicKey(pub))
+}
+
+// fetchManifestFrom always makes a fresh check: no-cache headers so a
+// CDN or intermediary cache can never answer "latest" with a stale
+// manifest, and the signature is verified before anything is trusted.
+func fetchManifestFrom(client *http.Client, manifestURL string, pub ed25519.PublicKey) (*releaseManifest, error) {
 	if client == nil {
 		client = &http.Client{Timeout: time.Minute}
 	}
 	get := func(url string, cap int64) ([]byte, error) {
-		resp, err := client.Get(url)
+		req, err := http.NewRequest(http.MethodGet, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Cache-Control", "no-cache")
+		req.Header.Set("Pragma", "no-cache")
+		resp, err := client.Do(req)
 		if err != nil {
 			return nil, err
 		}
@@ -229,11 +286,11 @@ func fetchManifest(client *http.Client) (*releaseManifest, error) {
 		}
 		return io.ReadAll(io.LimitReader(resp.Body, cap))
 	}
-	data, err := get(updateManifestURL, maxManifestBytes)
+	data, err := get(manifestURL, maxManifestBytes)
 	if err != nil {
 		return nil, err
 	}
-	sigB64, err := get(updateManifestURL+".sig", 4096)
+	sigB64, err := get(manifestURL+".sig", 4096)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +298,7 @@ func fetchManifest(client *http.Client) (*releaseManifest, error) {
 	if err != nil {
 		return nil, fmt.Errorf("manifest signature encoding: %w", err)
 	}
-	return verifyManifest(data, sig, ed25519.PublicKey(pub))
+	return verifyManifest(data, sig, pub)
 }
 
 // Owner-UI update hooks (ui.go): the PC card's Check/Repair/Roll back
@@ -252,6 +309,11 @@ var updateUIState struct {
 	sync.Mutex
 	status map[string]any
 }
+
+// updateRunMu serializes update actions: a double-click (or auto-check
+// racing a manual update) is refused with the reason, never raced
+// against the binary swap or silently swallowed.
+var updateRunMu sync.Mutex
 
 func init() {
 	uiUpdateStatusHook = func() any {
@@ -266,43 +328,53 @@ func init() {
 		return updateUIState.status
 	}
 	uiUpdateActionHook = func(action string) (any, error) {
-		exePath, err := os.Executable()
-		if err != nil {
-			return nil, err
-		}
-		u := &updater{exePath: exePath, stateDir: stateDirFor(), health: healthCheckBinary}
 		setStatus := func(state, latest, message string) map[string]any {
-			st := map[string]any{"state": state, "current": winpodVersion, "latest": latest, "message": message}
+			st := map[string]any{"state": state, "current": winpodVersion,
+				"latest": latest, "message": message,
+				"checked_at": time.Now().UnixMilli()}
 			updateUIState.Lock()
 			updateUIState.status = st
 			updateUIState.Unlock()
 			return st
 		}
+		if !updateRunMu.TryLock() {
+			err := fmt.Errorf("an update action is already running; wait for it to finish, then check again")
+			return setStatus("busy", "", "Update already running — "+err.Error()), err
+		}
+		defer updateRunMu.Unlock()
+		exePath, err := os.Executable()
+		if err != nil {
+			return setStatus("error", "", err.Error()), err
+		}
+		u := &updater{exePath: exePath, stateDir: stateDirFor(), health: healthCheckBinary}
 		switch action {
 		case "check":
+			setStatus("checking", "", "Checking for a newer WinPod…")
 			m, err := fetchManifest(nil)
 			if err != nil {
-				return setStatus("error", "", err.Error()), err
+				return setStatus("error", "", "Update check failed: "+err.Error()), err
 			}
 			if winpodVersion != "dev" && compareVersions(m.Version, winpodVersion) <= 0 {
-				return setStatus("current", m.Version, "You're on the newest WinPod."), nil
+				return setStatus("current", m.Version, "You're on the newest WinPod ("+m.Version+")."), nil
 			}
-			return setStatus("available", m.Version, "A newer WinPod is ready. Updating keeps your pairing and clients."), nil
+			return setStatus("available", m.Version, "WinPod "+m.Version+" is ready. Updating keeps your pairing and clients."), nil
 		case "update", "repair":
+			setStatus("working", "", "Downloading and verifying the signed update…")
 			m, err := fetchManifest(nil)
 			if err != nil {
-				return setStatus("error", "", err.Error()), err
+				return setStatus("error", "", "Update failed: "+err.Error()), err
 			}
 			if err := u.apply(m, action == "repair"); err != nil {
-				return setStatus("error", m.Version, err.Error()), err
+				return setStatus("error", m.Version, "Update failed: "+err.Error()+" Nothing was changed; tap again to resume the download."), err
 			}
-			return setStatus("updated", m.Version, "Updated. Restart WinPod to run the new version; pairing and clients kept."), nil
+			return setStatus("updated", m.Version, "Updated to "+m.Version+". Restart WinPod to run the new version; pairing and clients kept."), nil
 		case "rollback":
 			if err := u.rollback(); err != nil {
-				return setStatus("error", "", err.Error()), err
+				return setStatus("error", "", "Roll back failed: "+err.Error()), err
 			}
 			return setStatus("rolled-back", "", "Back on the previous version. Restart WinPod; pairing and clients kept."), nil
 		}
-		return nil, fmt.Errorf("unknown update action %q", action)
+		err = fmt.Errorf("unknown update action %q", action)
+		return setStatus("error", "", err.Error()), err
 	}
 }

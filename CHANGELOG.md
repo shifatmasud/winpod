@@ -10,6 +10,15 @@
   `pc_interrupt` (revoke lease, halt a running script, stop
   screencast, hide cursor). Owner Pause and client revoke halt
   realtime work the same way. Legacy tools unchanged.
+- Update button fixes: check is always a fresh no-cache manifest fetch
+  and re-checks when the owner returns to the UI tab; a failed check
+  no longer counts as checked, so resume retries it. Errors show the
+  real message (not the `update_failed` code) and always refresh
+  status. An "Update to vX" button appears when an update is
+  available, actions are busy-guarded against double-clicks, and an
+  interrupted download resumes with a Range request instead of
+  restarting from zero (whole-file checksum still verified).
+
 - Owner UI is reachable and honest: tray **Open WinPod UI** + console `ui`
   start the loopback PodShell UI (previously dead code); every toggle
   (sensitive-app guard, control indicator, keep-awake, network/hostname,

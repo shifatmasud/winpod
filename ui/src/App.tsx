@@ -38,7 +38,8 @@ export default function App() {
   const [pcOpen, setPcOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const updateChecked = useRef(false);
+  const updateCheckedAt = useRef(0);
+  const [updateBusy, setUpdateBusy] = useState(false);
 
   const flash = useCallback((text: string) => {
     setNotice(text);
@@ -60,20 +61,49 @@ export default function App() {
     applyShadeTokens(document.documentElement, mode);
     try { localStorage.setItem("winpod.themeMode", mode); } catch { /* ignore */ }
   }, [mode]);
-  // Automatic update checks (Debug console toggle): one quiet check per
-  // open when on; result lands in status.update, never a surprise install.
+  // Automatic update checks (Debug console toggle): a fresh check on
+  // open and again when the owner returns to this tab (resume), never
+  // a surprise install. A failed check is shown in status.update and
+  // does not count as checked, so the next resume retries it.
   const updateChecks = status?.settings.update_checks ?? true;
+  const checkForUpdate = useCallback(async (force: boolean) => {
+    if (!force && Date.now() - updateCheckedAt.current < 60000) return;
+    updateCheckedAt.current = Date.now();
+    const res = await runUpdate("check");
+    if (!res.ok) updateCheckedAt.current = 0;
+    await refresh();
+  }, [refresh]);
   useEffect(() => {
-    if (!updateChecks || updateChecked.current) return;
-    updateChecked.current = true;
-    void runUpdate("check").then(() => refresh());
-  }, [updateChecks, refresh]);
+    if (updateChecks) void checkForUpdate(false);
+  }, [updateChecks, checkForUpdate]);
+  useEffect(() => {
+    if (!updateChecks) return;
+    const onResume = () => { if (document.visibilityState === "visible") void checkForUpdate(false); };
+    document.addEventListener("visibilitychange", onResume);
+    window.addEventListener("focus", onResume);
+    return () => { document.removeEventListener("visibilitychange", onResume); window.removeEventListener("focus", onResume); };
+  }, [updateChecks, checkForUpdate]);
 
   const act = async (run: () => Promise<ApiResult>, okText: string) => {
     const res = await run();
-    if (res.ok) { flash(okText); await refresh(); }
+    // Always refresh: a failed action still changed server status
+    // (e.g. update state/message), and hiding it swallows the reason.
+    await refresh();
+    if (res.ok) flash(okText);
     else if (res.status === 501) flash("Not built into this WinPod yet — nothing was changed.");
     else flash(res.error ?? "That didn't work. Nothing was changed.");
+  };
+  const runUpdateAction = async (action: "check" | "update" | "repair" | "rollback") => {
+    if (updateBusy) return;
+    setUpdateBusy(true);
+    try {
+      const res = await runUpdate(action);
+      updateCheckedAt.current = res.ok ? Date.now() : 0;
+      await refresh();
+      const result = (res.data as { result?: { message?: string } } | null)?.result;
+      if (result?.message) flash(result.message);
+      else if (!res.ok) flash(res.error ?? "Update didn't work. Nothing was changed.");
+    } finally { setUpdateBusy(false); }
   };
   const settings = status?.settings;
   const network = settings?.network_mode ?? "funnel";
@@ -226,14 +256,21 @@ export default function App() {
     settingsExtra={<>
       <MorphSection aria-label="PC" style={sectionCard}>
         {sectionHeader("PC", pcOpen, setPcOpen)}
-        <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>Update and repair run on this PC.</p>
+        <p style={{ ...sectionBody, margin: `${S.XS}px 0 0` }}>Update and repair run on this PC.{status?.update?.message ? ` ${status.update.message}` : ""}</p>
         <MorphExpand open={pcOpen}><MorphDiv style={{ ...actionRow, marginTop: S.L }}>
-          <Button variant="primary" size="M" label="Check for update"
-            onClick={() => void act(() => runUpdate("check"), "Checked for updates.")} />
-          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Repair"
-            onClick={() => void act(() => runUpdate("repair"), "Repair done. Pairing and clients kept.")} />
-          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} label="Roll back"
-            onClick={() => void act(() => runUpdate("rollback"), "Rolling back. Pairing and clients kept.")} />
+          {status?.update?.state === "available" && (
+            <Button variant="primary" size="M" disabled={updateBusy}
+              label={updateBusy ? "Updating…" : `Update to ${status.update.latest}`}
+              onClick={() => void runUpdateAction("update")} />
+          )}
+          <Button variant={status?.update?.state === "available" ? "secondary" : "primary"} size="M"
+            customFill={status?.update?.state === "available" ? p.Base.Surface[1] : undefined}
+            disabled={updateBusy} label={updateBusy ? "Working…" : "Check for update"}
+            onClick={() => void runUpdateAction("check")} />
+          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} disabled={updateBusy} label="Repair"
+            onClick={() => void runUpdateAction("repair")} />
+          <Button variant="secondary" size="M" customFill={p.Base.Surface[1]} disabled={updateBusy} label="Roll back"
+            onClick={() => void runUpdateAction("rollback")} />
         </MorphDiv></MorphExpand>
       </MorphSection>
       <MorphSection aria-label="Debug console" style={sectionCard}>
