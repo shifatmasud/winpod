@@ -94,6 +94,17 @@ restart-on-failure because the latter does not fire for interactive
 per-user tasks (verified empirically; it is a documented dead end other
 projects have hit too).
 
+## Auto-permission (optional, off by default)
+
+Pairing and pause already survive updates and restarts. Turn on
+**Auto-permission after update or restart** in the owner UI and WinPod
+also restores what Windows lets it restore itself, at most once a day:
+it refreshes an autostart task you already installed to the current
+binary path, and tries to ensure a Windows Firewall allow rule for the
+current binary so a moved or updated exe does not ask again. It never
+elevates and never answers UAC or SmartScreen prompts - those always
+need your tap. Pause blocks it, and revoke-all turns it off.
+
 ## State
 
 Everything lives in `%APPDATA%\WinPod` (override with `WINPOD_STATE_DIR`):

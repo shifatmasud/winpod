@@ -30,6 +30,7 @@ export interface WinPodSettings {
   control_indicator: boolean;
   keep_awake: boolean;
   update_checks: boolean;
+  auto_permission: boolean;
   network_mode: string;
   hostname: string;
   webhook_url: string;
@@ -45,6 +46,7 @@ export type WinPodSettingsUpdate = Partial<{
   control_indicator: boolean;
   keep_awake: boolean;
   update_checks: boolean;
+  auto_permission: boolean;
   network_mode: string;
   hostname: string;
   webhook_url: string;

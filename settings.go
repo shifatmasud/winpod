@@ -23,6 +23,8 @@ type storedOwnerSettings struct {
 	ControlIndicator   *bool  `json:"control_indicator,omitempty"`
 	KeepAwake          *bool  `json:"keep_awake,omitempty"`
 	UpdateChecks       *bool  `json:"update_checks,omitempty"`
+	AutoPermission     *bool  `json:"auto_permission,omitempty"`
+	AutoPermissionAt   int64  `json:"auto_permission_at,omitempty"`
 	NetworkMode        string `json:"network_mode,omitempty"`
 	Hostname           string `json:"hostname,omitempty"`
 	WebhookURL         string `json:"webhook_url,omitempty"`
@@ -36,6 +38,7 @@ type ownerSettings struct {
 	ControlIndicator   bool   `json:"control_indicator"`
 	KeepAwake          bool   `json:"keep_awake"`
 	UpdateChecks       bool   `json:"update_checks"`
+	AutoPermission     bool   `json:"auto_permission"`
 	NetworkMode        string `json:"network_mode"`
 	Hostname           string `json:"hostname"`
 	WebhookURL         string `json:"webhook_url"`
@@ -56,6 +59,7 @@ type ownerSettingsUpdate struct {
 	ControlIndicator   *bool   `json:"control_indicator"`
 	KeepAwake          *bool   `json:"keep_awake"`
 	UpdateChecks       *bool   `json:"update_checks"`
+	AutoPermission     *bool   `json:"auto_permission"`
 	NetworkMode        *string `json:"network_mode"`
 	Hostname           *string `json:"hostname"`
 	WebhookURL         *string `json:"webhook_url"`
@@ -98,6 +102,7 @@ func (a *App) ownerSettingsLocked() ownerSettings {
 		ControlIndicator:     boolOr(s.ControlIndicator, true),
 		KeepAwake:            boolOr(s.KeepAwake, true),
 		UpdateChecks:         boolOr(s.UpdateChecks, true),
+		AutoPermission:       boolOr(s.AutoPermission, false),
 		NetworkMode:          s.NetworkMode,
 		Hostname:             s.Hostname,
 		WebhookURL:           s.WebhookURL,
@@ -190,6 +195,9 @@ func (a *App) updateOwnerSettings(upd ownerSettingsUpdate) (ownerSettings, error
 	if upd.UpdateChecks != nil {
 		s.UpdateChecks = upd.UpdateChecks
 	}
+	if upd.AutoPermission != nil {
+		s.AutoPermission = upd.AutoPermission
+	}
 	if upd.NetworkMode != nil {
 		s.NetworkMode = *upd.NetworkMode
 	}
@@ -214,6 +222,9 @@ func (a *App) updateOwnerSettings(upd ownerSettingsUpdate) (ownerSettings, error
 	a.mu.Unlock()
 	controlIndicatorEnabled.Store(out.ControlIndicator)
 	applyKeepAwake(a)
+	if upd.AutoPermission != nil && out.AutoPermission {
+		go a.maybeAutoResumePermissions()
+	}
 	return out, nil
 }
 

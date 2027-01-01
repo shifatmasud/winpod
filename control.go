@@ -121,6 +121,8 @@ func (a *App) revokeAll() (clients, tokens int, err error) {
 	a.state.Tokens = make(map[string]TokenRecord)
 	clear(a.devices)
 	a.authCodes = make(map[string]AuthCodeRecord)
+	off := false
+	a.storedSettingsLocked().AutoPermission = &off
 	err = a.saveStateLocked()
 	a.mu.Unlock()
 	if a.lease != nil {

@@ -66,6 +66,7 @@ export default function App() {
   // a surprise install. A failed check is shown in status.update and
   // does not count as checked, so the next resume retries it.
   const updateChecks = status?.settings.update_checks ?? true;
+  const autoPermission = status?.settings.auto_permission ?? false;
   const checkForUpdate = useCallback(async (force: boolean) => {
     if (!force && Date.now() - updateCheckedAt.current < 60000) return;
     updateCheckedAt.current = Date.now();
@@ -292,6 +293,11 @@ export default function App() {
         <MorphDiv style={{ marginTop: S.L }}>
           <Button variant="destructive" size="M" label="Clear activity"
             onClick={() => { if (confirm('Clear recent activity?')) void act(clearActivity, 'Activity cleared.'); }} />
+        </MorphDiv>
+        <MorphDiv style={{ ...splitRow, paddingTop: S.L }}>
+          <span style={rowLabel}>Auto-permission after update or restart</span>
+          <Toggle ariaLabel="Auto-permission after update or restart" isOn={autoPermission}
+            onToggle={() => saveSettings({ auto_permission: !autoPermission }, autoPermission ? "Auto-permission off." : "Auto-permission on. Windows security prompts still need your tap.")} />
         </MorphDiv>
         <MorphDiv style={{ ...splitRow, paddingTop: S.L }}>
           <span style={rowLabel}>Automatic update checks{status?.update?.latest && status.update.latest !== status.version ? ` · ${status.update.latest} available` : ''}</span>

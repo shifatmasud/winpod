@@ -385,6 +385,7 @@ func main() {
 	controlIndicatorEnabled.Store(app.ownerSettings().ControlIndicator)
 	applyKeepAwake(app)
 	app.paused.Store(os.Getenv("WINPOD_PAUSED") == "1" || loadPaused(stateDir))
+	go app.maybeAutoResumePermissions()
 
 	emit("WinPod starting (mode=%s). State directory: %s", mode, stateDir)
 	app.rotatePairingCode("this run")
